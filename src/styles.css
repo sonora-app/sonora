@@ -449,3 +449,42 @@
 .spotify-match-message{margin-top:18px!important;line-height:1.55}
 .spotify-match-later{display:block;margin:17px auto 0;border:0;background:transparent;color:#9e94bf;font-size:11px}
 @media(max-width:520px){.spotify-match-card{padding:21px}.spotify-match-actions{flex-direction:column-reverse}.spotify-match-actions button{width:100%;justify-content:center}.spotify-match-card h2{font-size:20px}}
+
+
+/* SONORA 0.8.9 — fixed 200x200 draggable video player */
+.youtube-floating-frame{
+  width:200px!important;height:229px!important;min-width:200px!important;min-height:229px!important;
+  right:18px;bottom:calc(112px + env(safe-area-inset-bottom));
+  left:auto;top:auto;transform:none;overflow:hidden;
+}
+.youtube-floating-frame .youtube-drag-handle{
+  display:flex!important;height:29px;min-height:29px;cursor:grab;touch-action:none;
+}
+.youtube-floating-frame .youtube-api-mount,
+.youtube-floating-frame .youtube-api-mount iframe{
+  display:block;width:200px!important;height:200px!important;min-width:200px!important;min-height:200px!important;
+}
+.youtube-floating-frame.centered{
+  left:50%;top:50%;right:auto;bottom:auto;
+  width:200px!important;height:229px!important;
+  transform:translate(-50%,-50%);
+}
+.youtube-floating-frame.centered .youtube-api-mount,
+.youtube-floating-frame.centered .youtube-api-mount iframe{
+  width:200px!important;height:200px!important;
+}
+.youtube-floating-frame.expanded{
+  left:auto;top:auto;right:auto;bottom:auto;
+  width:200px!important;height:229px!important;min-height:229px!important;
+  aspect-ratio:auto;transform:none;animation:sonora-float-in .25s ease-out both;
+}
+.youtube-floating-frame.expanded .youtube-drag-handle{display:flex!important}
+.youtube-floating-frame.expanded .youtube-api-mount,
+.youtube-floating-frame.expanded .youtube-api-mount iframe{
+  position:relative;inset:auto;width:200px!important;height:200px!important;min-height:200px!important;
+}
+.youtube-compact-player{display:none!important}
+@media(max-width:600px){
+  .youtube-floating-frame{right:10px;bottom:calc(116px + env(safe-area-inset-bottom))}
+  .youtube-floating-frame.centered{left:50%;top:50%;right:auto;bottom:auto}
+}
