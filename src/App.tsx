@@ -112,6 +112,9 @@ export default function App() {
   const audioContextRef = useRef<AudioContext | null>(null)
   const gainNodeRef = useRef<GainNode | null>(null)
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null)
+  const streamAudioContextRef = useRef<AudioContext | null>(null)
+  const streamGainNodeRef = useRef<GainNode | null>(null)
+  const streamSourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null)
 
   const prepareAudioOutput = () => {
     const audio = audioRef.current
@@ -138,6 +141,31 @@ export default function App() {
     }
   }
 
+  const prepareStreamAudioOutput = () => {
+    const audio = streamAudioRef.current
+    if (!audio) return
+    audio.crossOrigin = 'anonymous'
+    const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioContextClass) return
+    try {
+      if (!streamAudioContextRef.current) streamAudioContextRef.current = new AudioContextClass()
+      const context = streamAudioContextRef.current
+      if (!streamSourceNodeRef.current) {
+        const source = context.createMediaElementSource(audio)
+        const gain = context.createGain()
+        source.connect(gain)
+        gain.connect(context.destination)
+        streamSourceNodeRef.current = source
+        streamGainNodeRef.current = gain
+        audio.volume = 1
+      }
+      streamGainNodeRef.current?.gain.setTargetAtTime(volume, context.currentTime, 0.015)
+      if (context.state === 'suspended') void context.resume()
+    } catch {
+      // Fall back to the native audio control if Web Audio is unavailable.
+    }
+  }
+
   const changeVolume = (nextVolume: number) => {
     setVolume(nextVolume)
     if (gainNodeRef.current && audioContextRef.current) {
@@ -145,7 +173,11 @@ export default function App() {
     } else if (audioRef.current) {
       audioRef.current.volume = nextVolume
     }
-    if (streamAudioRef.current) streamAudioRef.current.volume = nextVolume
+    if (streamGainNodeRef.current && streamAudioContextRef.current) {
+      streamGainNodeRef.current.gain.setTargetAtTime(nextVolume, streamAudioContextRef.current.currentTime, 0.015)
+    } else if (streamAudioRef.current) {
+      streamAudioRef.current.volume = nextVolume
+    }
   }
 
   useEffect(() => {
@@ -167,7 +199,8 @@ export default function App() {
   useEffect(() => {
     if (gainNodeRef.current && audioContextRef.current) gainNodeRef.current.gain.setTargetAtTime(volume, audioContextRef.current.currentTime, 0.015)
     else if (audioRef.current) audioRef.current.volume = volume
-    if (streamAudioRef.current) streamAudioRef.current.volume = volume
+    if (streamGainNodeRef.current && streamAudioContextRef.current) streamGainNodeRef.current.gain.setTargetAtTime(volume, streamAudioContextRef.current.currentTime, 0.015)
+    else if (streamAudioRef.current) streamAudioRef.current.volume = volume
   }, [volume])
   useEffect(() => () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current) }, [])
 
@@ -216,8 +249,9 @@ export default function App() {
     if (!audio || !episode.episodeUrl || !selectedPodcast) return
     audioRef.current?.pause()
     audio.pause()
+    prepareStreamAudioOutput()
     audio.src = episode.episodeUrl
-    audio.volume = volume
+    audio.volume = streamGainNodeRef.current ? 1 : volume
     audio.load()
     const seconds = (episode.trackTimeMillis ?? 0) / 1000
     setCurrent({
@@ -359,7 +393,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => setSection('home')} aria-label="SONORA, inicio">
-          <span className="brand-mark"><img src="/sonora-s.svg?v=0.5.0" alt="" /></span>
+          <span className="brand-mark"><img src="/sonora-s.svg?v=0.5.1" alt="" /></span>
           <span>SONORA<span className="brand-dot">.</span></span>
         </button>
         <div className="side-label">MENÚ</div>
