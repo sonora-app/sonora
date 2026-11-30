@@ -319,7 +319,7 @@ export default function App() {
           return
         }
         if (current?.streamUrl) { setPlaying(false); setNotice('Esta emisora no está disponible ahora. Prueba otra.') }
-      }/>
+      }}/>
       <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" multiple hidden onChange={event => importFiles(event.target.files)}/>
       {notice && <div className="toast"><Check size={16}/>{notice}<button onClick={() => setNotice('')} aria-label="Cerrar"><X size={15}/></button></div>}
       {importing && <div className="import-overlay"><div className="import-spinner"/><span>Preparando tu música…</span></div>}
