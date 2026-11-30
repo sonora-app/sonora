@@ -428,3 +428,24 @@
 .youtube-video-open .full-player-content{
   pointer-events:auto;
 }
+
+
+/* SONORA 0.8.7 — guided Spotify catalog matching */
+.spotify-match-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:#07070dcc;backdrop-filter:blur(10px)}
+.spotify-match-card{width:min(100%,480px);padding:26px;border:1px solid #ffffff1b;border-radius:17px;background:linear-gradient(145deg,#191724,#101018);box-shadow:0 24px 80px #000b}
+.spotify-match-kicker{color:#aa96ff;font-size:9px;font-weight:800;letter-spacing:1.6px}
+.spotify-match-card h2{margin:18px 0 5px;font:700 23px Manrope,sans-serif;line-height:1.25}
+.spotify-match-card>p{margin:0;color:#9692a3;font-size:12px}
+.spotify-match-result{display:flex;align-items:center;gap:13px;margin-top:22px;padding:11px;border:1px solid #ffffff12;border-radius:11px;background:#ffffff06}
+.spotify-match-result img{width:76px;height:58px;object-fit:cover;border-radius:7px}
+.spotify-match-result strong,.spotify-match-result small{display:block}
+.spotify-match-result strong{font-size:12px;line-height:1.4}
+.spotify-match-result small{margin-top:5px;color:#9692a3;font-size:10px}
+.spotify-match-question{margin-top:18px!important;color:#e9e5f4!important;font-weight:600}
+.spotify-match-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:20px}
+.spotify-match-actions button{min-height:40px}
+.spotify-match-status{display:flex;align-items:center;gap:12px;margin-top:25px;color:#c5bfd5;font-size:12px}
+.spotify-match-status .import-spinner{flex:none}
+.spotify-match-message{margin-top:18px!important;line-height:1.55}
+.spotify-match-later{display:block;margin:17px auto 0;border:0;background:transparent;color:#9e94bf;font-size:11px}
+@media(max-width:520px){.spotify-match-card{padding:21px}.spotify-match-actions{flex-direction:column-reverse}.spotify-match-actions button{width:100%;justify-content:center}.spotify-match-card h2{font-size:20px}}
