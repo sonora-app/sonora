@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Album, ArrowDownToLine, AudioLines, Check, ChevronDown,
-  Disc3, FolderPlus, Heart, Home, ListMusic, MoreHorizontal, Music2, Pause,
+  Disc3, FolderPlus, Heart, Home, ListMusic, MoreHorizontal, Music2, Pause, Music,
   Play, Plus, Search, Settings, SkipBack, SkipForward, SlidersHorizontal,
   Upload, Volume2, X, Repeat, Shuffle, ChevronUp, Podcast, ArrowLeft,
 } from 'lucide-react'
@@ -15,7 +15,8 @@ const navigation: NavItem[] = [
   { id: 'home', label: 'Inicio', icon: Home },
   { id: 'library', label: 'Mi biblioteca', icon: Album },
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
-  { id: 'explore', label: 'Podcasts', icon: Podcast },
+  { id: 'explore', label: 'Explorar', icon: Search },
+  { id: 'podcasts', label: 'Podcasts', icon: Podcast },
 ]
 const coverColors = ['cover-violet', 'cover-blue', 'cover-orange', 'cover-green', 'cover-pink']
 
@@ -27,6 +28,16 @@ type PodcastShow = {
   artworkUrl100?: string
   collectionViewUrl?: string
   trackCount?: number
+}
+type MusicResult = {
+  trackId: number
+  trackName: string
+  artistName: string
+  collectionName?: string
+  artworkUrl100?: string
+  artworkUrl60?: string
+  previewUrl?: string
+  trackTimeMillis?: number
 }
 type PodcastEpisode = {
   trackId: number
@@ -98,6 +109,10 @@ export default function App() {
   const [playerOpen, setPlayerOpen] = useState(false)
   const [queueOpen, setQueueOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [musicQuery, setMusicQuery] = useState('')
+  const [musicResults, setMusicResults] = useState<MusicResult[]>([])
+  const [musicLoading, setMusicLoading] = useState(false)
+  const [musicError, setMusicError] = useState('')
   const [podcastQuery, setPodcastQuery] = useState('')
   const [podcastResults, setPodcastResults] = useState<PodcastShow[]>([])
   const [selectedPodcast, setSelectedPodcast] = useState<PodcastShow | null>(null)
@@ -112,9 +127,6 @@ export default function App() {
   const audioContextRef = useRef<AudioContext | null>(null)
   const gainNodeRef = useRef<GainNode | null>(null)
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null)
-  const streamAudioContextRef = useRef<AudioContext | null>(null)
-  const streamGainNodeRef = useRef<GainNode | null>(null)
-  const streamSourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null)
 
   const prepareAudioOutput = () => {
     const audio = audioRef.current
@@ -141,31 +153,6 @@ export default function App() {
     }
   }
 
-  const prepareStreamAudioOutput = () => {
-    const audio = streamAudioRef.current
-    if (!audio) return
-    audio.crossOrigin = 'anonymous'
-    const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AudioContextClass) return
-    try {
-      if (!streamAudioContextRef.current) streamAudioContextRef.current = new AudioContextClass()
-      const context = streamAudioContextRef.current
-      if (!streamSourceNodeRef.current) {
-        const source = context.createMediaElementSource(audio)
-        const gain = context.createGain()
-        source.connect(gain)
-        gain.connect(context.destination)
-        streamSourceNodeRef.current = source
-        streamGainNodeRef.current = gain
-        audio.volume = 1
-      }
-      streamGainNodeRef.current?.gain.setTargetAtTime(volume, context.currentTime, 0.015)
-      if (context.state === 'suspended') void context.resume()
-    } catch {
-      // Fall back to the native audio control if Web Audio is unavailable.
-    }
-  }
-
   const changeVolume = (nextVolume: number) => {
     setVolume(nextVolume)
     if (gainNodeRef.current && audioContextRef.current) {
@@ -173,11 +160,7 @@ export default function App() {
     } else if (audioRef.current) {
       audioRef.current.volume = nextVolume
     }
-    if (streamGainNodeRef.current && streamAudioContextRef.current) {
-      streamGainNodeRef.current.gain.setTargetAtTime(nextVolume, streamAudioContextRef.current.currentTime, 0.015)
-    } else if (streamAudioRef.current) {
-      streamAudioRef.current.volume = nextVolume
-    }
+    if (streamAudioRef.current) streamAudioRef.current.volume = nextVolume
   }
 
   useEffect(() => {
@@ -199,8 +182,7 @@ export default function App() {
   useEffect(() => {
     if (gainNodeRef.current && audioContextRef.current) gainNodeRef.current.gain.setTargetAtTime(volume, audioContextRef.current.currentTime, 0.015)
     else if (audioRef.current) audioRef.current.volume = volume
-    if (streamGainNodeRef.current && streamAudioContextRef.current) streamGainNodeRef.current.gain.setTargetAtTime(volume, streamAudioContextRef.current.currentTime, 0.015)
-    else if (streamAudioRef.current) streamAudioRef.current.volume = volume
+    if (streamAudioRef.current) streamAudioRef.current.volume = volume
   }, [volume])
   useEffect(() => () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current) }, [])
 
@@ -249,10 +231,9 @@ export default function App() {
     if (!audio || !episode.episodeUrl || !selectedPodcast) return
     audioRef.current?.pause()
     audio.pause()
-    prepareStreamAudioOutput()
+    audio.removeAttribute('crossorigin')
     audio.src = episode.episodeUrl
-    audio.volume = streamGainNodeRef.current ? 1 : volume
-    audio.load()
+    audio.volume = volume
     const seconds = (episode.trackTimeMillis ?? 0) / 1000
     setCurrent({
       id: `podcast-${episode.trackId}`,
@@ -272,6 +253,37 @@ export default function App() {
       setPlaying(false)
       setNotice('No se pudo reproducir este episodio. Prueba otro.')
     })
+  }
+  const searchMusic = async () => {
+    const term = musicQuery.trim()
+    if (!term) return
+    setMusicLoading(true)
+    setMusicError('')
+    try {
+      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=ES&media=music&entity=song&explicit=No&limit=30`
+      const response = await fetch(url)
+      if (!response.ok) throw new Error('No se pudo consultar el catálogo.')
+      const data = await response.json() as { results?: MusicResult[] }
+      const results = (data.results ?? []).filter(item => item.previewUrl)
+      setMusicResults(results)
+      if (!results.length) setMusicError('No se encontraron canciones con vista previa. Prueba otra búsqueda.')
+    } catch {
+      setMusicError('No se pudo cargar el catálogo. Comprueba tu conexión e inténtalo de nuevo.')
+    } finally { setMusicLoading(false) }
+  }
+  const playMusicPreview = (song: MusicResult) => {
+    const audio = streamAudioRef.current
+    if (!audio || !song.previewUrl) return
+    audioRef.current?.pause()
+    audio.pause()
+    audio.removeAttribute('crossorigin')
+    audio.src = song.previewUrl
+    audio.volume = volume
+    setCurrent({ id: `preview-${song.trackId}`, title: song.trackName, artist: song.artistName, album: song.collectionName || 'Vista previa', duration: (song.trackTimeMillis || 30000) / 1000, addedAt: Date.now(), blob: new Blob(), mimeType: 'audio/mpeg', streamUrl: song.previewUrl })
+    setProgress(0)
+    setDuration((song.trackTimeMillis || 30000) / 1000)
+    setNotice('Vista previa de 30 segundos. Para escuchar la canción completa, usa una fuente autorizada.')
+    audio.play().then(() => setPlaying(true)).catch(() => { setPlaying(false); setNotice('No se pudo reproducir esta vista previa.') })
   }
   const playTrack = (track: Track) => {
     streamAudioRef.current?.pause()
@@ -302,10 +314,16 @@ export default function App() {
     }
   }
   const nextTrack = (direction: number) => {
-    if (current?.streamUrl) {
+    if (current?.streamUrl && current.id.startsWith('podcast-')) {
       const index = podcastEpisodes.findIndex(episode => `podcast-${episode.trackId}` === current.id)
       const next = index + direction
       if (next >= 0 && next < podcastEpisodes.length) playPodcastEpisode(podcastEpisodes[next])
+      return
+    }
+    if (current?.streamUrl && current.id.startsWith('preview-')) {
+      const index = musicResults.findIndex(song => `preview-${song.trackId}` === current.id)
+      const next = index + direction
+      if (next >= 0 && next < musicResults.length) playMusicPreview(musicResults[next])
       return
     }
     if (!tracks.length) return
@@ -333,6 +351,7 @@ export default function App() {
   }
   const handleEnded = () => {
     const audio = current?.streamUrl ? streamAudioRef.current : audioRef.current
+    if (current?.id.startsWith('preview-')) { setPlaying(false); return }
     if (repeatMode === 'one' && audio) {
       audio.currentTime = 0
       audio.play().catch(() => setPlaying(false))
@@ -393,7 +412,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => setSection('home')} aria-label="SONORA, inicio">
-          <span className="brand-mark"><img src="/sonora-s.svg?v=0.5.1" alt="" /></span>
+          <span className="brand-mark"><img src="/sonora-s.svg?v=0.6.0" alt="" /></span>
           <span>SONORA<span className="brand-dot">.</span></span>
         </button>
         <div className="side-label">MENÚ</div>
@@ -439,6 +458,22 @@ export default function App() {
           {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.5.0</span></div></section>}
 
           {section === 'explore' && <section className="section-block page-section">
+            <div className="page-title-row"><div><span className="eyebrow">DESCUBRE MÚSICA</span><h1>Explorar</h1><p>Busca canciones, artistas y álbumes.</p></div></div>
+            <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchMusic() }}>
+              <Search size={19}/><input value={musicQuery} onChange={event => setMusicQuery(event.target.value)} placeholder="¿Qué quieres escuchar?" aria-label="Buscar canciones"/>
+              <button type="submit" disabled={musicLoading || !musicQuery.trim()}>{musicLoading ? 'Buscando…' : 'Buscar'}</button>
+            </form>
+            {musicError && <p className="podcast-error">{musicError}</p>}
+            {musicResults.length > 0 && <div className="music-results">{musicResults.map(song => <article className="music-result" key={song.trackId}>
+              <img src={song.artworkUrl100 || song.artworkUrl60 || ''} alt="" loading="lazy"/>
+              <div className="music-result-copy"><strong>{song.trackName}</strong><small>{song.artistName}</small><em>{song.collectionName || 'Sencillo'} · Vista previa</em></div>
+              <button className="podcast-episode-play" onClick={() => playMusicPreview(song)} aria-label={`Escuchar vista previa de ${song.trackName}`}><Play size={17} fill="currentColor"/></button>
+            </article>)}</div>}
+            {!musicResults.length && !musicLoading && !musicError && <div className="podcast-empty-large"><Music size={32}/><h3>Encuentra tu próxima canción</h3><p>Busca por título, artista o álbum. Podrás escuchar una vista previa.</p></div>}
+            <p className="catalog-note">Catálogo de iTunes · las vistas previas suelen durar 30 segundos; SONORA no ofrece canciones completas de este catálogo.</p>
+          </section>}
+
+          {section === 'podcasts' && <section className="section-block page-section">
             <div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVAS VOCES</span><h1>Podcasts</h1><p>Encuentra programas y reproduce sus episodios desde SONORA.</p></div></div>
             <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchPodcasts() }}>
               <Search size={19}/>
@@ -469,7 +504,7 @@ export default function App() {
             </>}
           </section>}
 
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.5.0 · podcasts y reproductor renovado.</p></div><span className="version-pill">0.5.0</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.6.0 · búsqueda musical y podcasts.</p></div><span className="version-pill">0.6.0</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
       </main>
 
