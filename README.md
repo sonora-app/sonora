@@ -6,7 +6,7 @@ SONORA es una plataforma musical personal que reúne tu biblioteca local y, más
 
 ## Estado del proyecto
 
-**Versión actual: 0.1.0 — Fundamentos**
+**Versión actual: 0.3.0 — Experiencia móvil**
 
 - Interfaz original adaptable a escritorio y móvil.
 - Navegación principal y reproductor persistente.
@@ -14,6 +14,9 @@ SONORA es una plataforma musical personal que reúne tu biblioteca local y, más
 - Biblioteca local guardada en IndexedDB.
 - Reproducción, pausa, anterior/siguiente, progreso y volumen.
 - Favoritos durante la sesión.
+- Reproductor ampliado a pantalla completa con progreso, controles y modos de reproducción.
+- Búsqueda accesible desde la navegación móvil.
+- Navegación inferior y controles adaptados a zonas táctiles y áreas seguras del teléfono.
 - Base instalable como PWA y caché inicial para la interfaz.
 
 ## Desarrollo local
@@ -48,7 +51,8 @@ Los archivos importados se guardan en el almacenamiento local del navegador y no
 
 - **0.1** Fundamentos, identidad y PWA.
 - **0.2** Biblioteca local avanzada y gestión de metadatos.
-- **0.3** Reproductor ampliado y cola.
+- **0.3** Reproductor ampliado y experiencia móvil.
+- **0.4** Playlists y favoritos persistentes.
 - **0.4** Playlists y favoritos persistentes.
 - **0.5** Importación y exportación de listas.
 - **0.6** Fuentes online autorizadas.
