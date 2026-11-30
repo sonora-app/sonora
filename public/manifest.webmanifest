@@ -1,14 +1,14 @@
 {
-  "id": "/sonora/",
+  "id": "/",
   "name": "SONORA",
   "short_name": "SONORA",
   "description": "Tu música, tu mundo, tu sonido.",
-  "start_url": "/sonora/",
-  "scope": "/sonora/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#090a0f",
   "theme_color": "#090a0f",
   "icons": [
-    { "src": "/sonora/sonora-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/sonora-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
 }
