@@ -436,6 +436,7 @@ export default function App() {
       return
     }
     if (current.youtubeVideoId) {
+      if (!playerOpen) { setPlayerOpen(true); setPlaying(true); return }
       sendYoutubeCommand(playing ? 'pauseVideo' : 'playVideo')
       setPlaying(!playing); return
     }
