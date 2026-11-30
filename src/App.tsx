@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Album, ArrowDownToLine, AudioLines, Check, ChevronDown, Compass,
+  Album, ArrowDownToLine, AudioLines, Check, ChevronDown,
   Disc3, FolderPlus, Heart, Home, ListMusic, MoreHorizontal, Music2, Pause,
   Play, Plus, Search, Settings, SkipBack, SkipForward, SlidersHorizontal,
   Upload, Volume2, X, Repeat, Shuffle, ChevronUp, Podcast, ArrowLeft,
@@ -15,7 +15,7 @@ const navigation: NavItem[] = [
   { id: 'home', label: 'Inicio', icon: Home },
   { id: 'library', label: 'Mi biblioteca', icon: Album },
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
-  { id: 'explore', label: 'Explorar', icon: Compass },
+  { id: 'explore', label: 'Podcasts', icon: Podcast },
 ]
 const coverColors = ['cover-violet', 'cover-blue', 'cover-orange', 'cover-green', 'cover-pink']
 
