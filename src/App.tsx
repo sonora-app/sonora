@@ -16,7 +16,6 @@ const navigation: NavItem[] = [
   { id: 'library', label: 'Mi biblioteca', icon: Album },
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
   { id: 'explore', label: 'Explorar', icon: Search },
-  { id: 'podcasts', label: 'Podcasts', icon: Podcast },
 ]
 const coverColors = ['cover-violet', 'cover-blue', 'cover-orange', 'cover-green', 'cover-pink']
 
@@ -109,6 +108,7 @@ export default function App() {
   const [playerOpen, setPlayerOpen] = useState(false)
   const [queueOpen, setQueueOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [exploreTab, setExploreTab] = useState<'for-you' | 'music' | 'podcasts'>('for-you')
   const [musicQuery, setMusicQuery] = useState('')
   const [musicResults, setMusicResults] = useState<MusicResult[]>([])
   const [musicLoading, setMusicLoading] = useState(false)
@@ -457,7 +457,31 @@ export default function App() {
 
           {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.5.0</span></div></section>}
 
-          {section === 'explore' && <section className="section-block page-section">
+          {section === 'explore' && <section className="section-block page-section explore-page">
+            <div className="page-title-row"><div><span className="eyebrow">TU PRÓXIMO DESCUBRIMIENTO</span><h1>Explorar</h1><p>Música y podcasts elegidos para descubrir algo nuevo.</p></div></div>
+            <div className="explore-tabs" role="tablist" aria-label="Explorar contenido">
+              <button className={exploreTab === 'for-you' ? 'active' : ''} onClick={() => setExploreTab('for-you')}>Para ti</button>
+              <button className={exploreTab === 'music' ? 'active' : ''} onClick={() => setExploreTab('music')}>Canciones</button>
+              <button className={exploreTab === 'podcasts' ? 'active' : ''} onClick={() => setExploreTab('podcasts')}>Podcasts</button>
+            </div>
+            {exploreTab === 'for-you' && <div className="discovery-home">
+              <article className="discovery-feature">
+                <span className="eyebrow">SONORA TE INVITA A DESCUBRIR</span>
+                <h2>Amor a primer escucha.</h2>
+                <p>Encuentra canciones nuevas, prueba sus vistas previas y guarda las que te gusten.</p>
+                <button className="primary-button" onClick={() => setExploreTab('music')}><Music size={16}/> Descubrir canciones</button>
+              </article>
+              <div className="discovery-shortcuts">
+                <button className="discovery-shortcut" onClick={() => setExploreTab('music')}><span className="discovery-shortcut-icon"><Music size={20}/></span><span><strong>Descubrir música</strong><small>Busca canciones, artistas y álbumes</small></span><span className="discovery-chevron">›</span></button>
+                <button className="discovery-shortcut" onClick={() => setExploreTab('podcasts')}><span className="discovery-shortcut-icon"><Podcast size={20}/></span><span><strong>Explorar podcasts</strong><small>Encuentra nuevas voces y episodios</small></span><span className="discovery-chevron">›</span></button>
+              </div>
+              <div className="apple-music-panel">
+                <div><span className="eyebrow">INTEGRACIÓN MUSICAL</span><h3>Apple Music en SONORA</h3><p>Estamos preparando la conexión para que puedas explorar el catálogo y reproducir canciones completas con tu cuenta.</p></div>
+                <span className="apple-music-status">Próximamente</span>
+              </div>
+              <p className="catalog-note">Las recomendaciones personalizadas se irán formando a partir de tus escuchas y favoritos. Tu biblioteca local seguirá guardada en este dispositivo.</p>
+            </div>}
+            {exploreTab === 'music' && <section className="section-block page-section">
             <div className="page-title-row"><div><span className="eyebrow">DESCUBRE MÚSICA</span><h1>Explorar</h1><p>Busca canciones, artistas y álbumes.</p></div></div>
             <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchMusic() }}>
               <Search size={19}/><input value={musicQuery} onChange={event => setMusicQuery(event.target.value)} placeholder="¿Qué quieres escuchar?" aria-label="Buscar canciones"/>
@@ -471,9 +495,8 @@ export default function App() {
             </article>)}</div>}
             {!musicResults.length && !musicLoading && !musicError && <div className="podcast-empty-large"><Music size={32}/><h3>Encuentra tu próxima canción</h3><p>Busca por título, artista o álbum. Podrás escuchar una vista previa.</p></div>}
             <p className="catalog-note">Catálogo de iTunes · las vistas previas suelen durar 30 segundos; SONORA no ofrece canciones completas de este catálogo.</p>
-          </section>}
-
-          {section === 'podcasts' && <section className="section-block page-section">
+          </section>}}
+            {exploreTab === 'podcasts' && {<section className="section-block page-section">
             <div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVAS VOCES</span><h1>Podcasts</h1><p>Encuentra programas y reproduce sus episodios desde SONORA.</p></div></div>
             <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchPodcasts() }}>
               <Search size={19}/>
@@ -502,8 +525,8 @@ export default function App() {
               </button>)}</div>}
               {!podcastResults.length && !podcastLoading && <div className="podcast-empty-large"><Podcast size={32}/><h3>Busca algo que te interese</h3><p>Historia, tecnología, humor, ciencia, actualidad y mucho más.</p></div>}
             </>}
+          </section>}}
           </section>}
-
           {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.6.0 · búsqueda musical y podcasts.</p></div><span className="version-pill">0.6.0</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
       </main>
