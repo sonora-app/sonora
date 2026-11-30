@@ -97,6 +97,13 @@ export default function App() {
   }
   const nextTrack = (direction: number) => {
     if (!tracks.length) return
+    if (tracks.length === 1 && repeatMode === 'all' && direction > 0) {
+      if (audioRef.current) {
+        audioRef.current.currentTime = 0
+        audioRef.current.play().catch(() => setPlaying(false))
+      }
+      return
+    }
     const index = tracks.findIndex(track => track.id === current?.id)
     if (direction > 0 && shuffle && tracks.length > 1) {
       let next = index
@@ -212,7 +219,7 @@ export default function App() {
 
           {section === 'explore' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVOS SONIDOS</span><h1>Explorar</h1><p>Una puerta abierta a nuevas formas de escuchar.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><Compass size={28}/></div><h3>Estamos preparando el siguiente destino.</h3><p>Las fuentes de música online se añadirán cuando tengamos integraciones autorizadas.</p><span className="coming-label">EN DESARROLLO · 0.6</span></div></section>}
 
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Primera versión de desarrollo.</p></div><span className="version-pill">0.1.0</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.2 · reproductor y biblioteca mejorados.</p></div><span className="version-pill">0.2.0</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
       </main>
 
