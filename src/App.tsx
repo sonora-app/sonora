@@ -688,7 +688,7 @@ function EmptyState({ onImport }: { onImport: () => void }) {
   return <div className="empty-state"><div className="empty-art"><Disc3 size={34}/><span>♪</span></div><h3>Tu música empieza aquí.</h3><p>Importa tus archivos de audio y construye una biblioteca que sea solo tuya.</p><button className="primary-button" onClick={onImport}><FolderPlus size={17}/> Importar archivos</button><small>MP3 · WAV · FLAC · M4A · OGG</small></div>
 }
 
-function TrackList({ tracks, current, playing, liked, onPlay, onLike, onDelete }: {
+function TrackList({ tracks, current, playing, liked, onPlay, onLike, onDelete, onYoutubeSearch }: {
   tracks: Track[]; current: Track | null; playing: boolean; liked: string[]
   onPlay: (track: Track) => void; onLike: (id: string) => void; onDelete: (track: Track) => void
   onYoutubeSearch?: (track: Track) => void
