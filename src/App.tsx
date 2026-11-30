@@ -1,0 +1,207 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Activity, Album, ArrowDownToLine, AudioLines, Check, ChevronDown, Compass,
+  Disc3, FolderPlus, Heart, Home, ListMusic, MoreHorizontal, Music2, Pause,
+  Play, Plus, Search, Settings, SkipBack, SkipForward, SlidersHorizontal,
+  Upload, Volume2, X,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { formatTime, getTracks, removeTrack, saveTracks } from './library'
+import type { Section, Track } from './types'
+
+type NavItem = { id: Section; label: string; icon: LucideIcon }
+
+const navigation: NavItem[] = [
+  { id: 'home', label: 'Inicio', icon: Home },
+  { id: 'library', label: 'Mi biblioteca', icon: Album },
+  { id: 'playlists', label: 'Playlists', icon: ListMusic },
+  { id: 'explore', label: 'Explorar', icon: Compass },
+]
+const coverColors = ['cover-violet', 'cover-blue', 'cover-orange', 'cover-green', 'cover-pink']
+
+function readMetadata(file: File): Promise<{ title: string; artist: string; album: string; duration: number }> {
+  return new Promise(resolve => {
+    const audio = new Audio()
+    const url = URL.createObjectURL(file)
+    audio.preload = 'metadata'
+    audio.onloadedmetadata = () => {
+      const name = file.name.replace(/\.[^.]+$/, '')
+      const parts = name.split(' - ')
+      URL.revokeObjectURL(url)
+      resolve({ title: parts.length > 1 ? parts.slice(1).join(' - ') : name, artist: parts.length > 1 ? parts[0] : 'Artista desconocido', album: 'Archivos locales', duration: Number.isFinite(audio.duration) ? audio.duration : 0 })
+    }
+    audio.onerror = () => {
+      URL.revokeObjectURL(url)
+      resolve({ title: file.name.replace(/\.[^.]+$/, ''), artist: 'Artista desconocido', album: 'Archivos locales', duration: 0 })
+    }
+    audio.src = url
+  })
+}
+
+export default function App() {
+  const [section, setSection] = useState<Section>('home')
+  const [tracks, setTracks] = useState<Track[]>([])
+  const [current, setCurrent] = useState<Track | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [query, setQuery] = useState('')
+  const [progress, setProgress] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [volume, setVolume] = useState(0.8)
+  const [liked, setLiked] = useState<string[]>([])
+  const [notice, setNotice] = useState('')
+  const [importing, setImporting] = useState(false)
+  const audioRef = useRef<HTMLAudioElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const objectUrl = useRef<string | null>(null)
+
+  useEffect(() => { getTracks().then(setTracks).catch(() => setNotice('No se pudo abrir la biblioteca local.')) }, [])
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio || !current) return
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
+    objectUrl.current = URL.createObjectURL(current.blob)
+    audio.src = objectUrl.current
+    audio.volume = volume
+    if (playing) audio.play().catch(() => setPlaying(false))
+    return () => { audio.pause() }
+  }, [current])
+  useEffect(() => { if (audioRef.current) audioRef.current.volume = volume }, [volume])
+  useEffect(() => () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current) }, [])
+
+  const filtered = useMemo(() => tracks.filter(track => `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(query.toLowerCase())), [tracks, query])
+  const playTrack = (track: Track) => {
+    if (current?.id === track.id) {
+      togglePlayback()
+      return
+    }
+    setCurrent(track)
+    setPlaying(true)
+    setProgress(0)
+  }
+  const togglePlayback = () => {
+    const audio = audioRef.current
+    if (!audio || !current) {
+      if (tracks[0]) playTrack(tracks[0])
+      else fileRef.current?.click()
+      return
+    }
+    if (audio.paused) { audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false)) }
+    else { audio.pause(); setPlaying(false) }
+  }
+  const nextTrack = (direction: number) => {
+    if (!tracks.length) return
+    const index = tracks.findIndex(track => track.id === current?.id)
+    const next = (index + direction + tracks.length) % tracks.length
+    playTrack(tracks[next])
+  }
+  const importFiles = async (files: FileList | null) => {
+    if (!files?.length) return
+    setImporting(true)
+    const accepted = Array.from(files).filter(file => file.type.startsWith('audio/') || /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i.test(file.name))
+    const additions: Track[] = []
+    for (const file of accepted) {
+      const metadata = await readMetadata(file)
+      additions.push({ id: crypto.randomUUID(), ...metadata, addedAt: Date.now(), blob: file, mimeType: file.type || 'audio/mpeg' })
+    }
+    if (additions.length) {
+      const updated = [...additions, ...tracks]
+      try {
+        await saveTracks(additions)
+        setTracks(updated)
+        setNotice(`${additions.length} ${additions.length === 1 ? 'canción añadida' : 'canciones añadidas'} a tu biblioteca`)
+      } catch {
+        setNotice('No se pudo guardar. Puede que el almacenamiento del navegador esté lleno.')
+      }
+    } else setNotice('No se encontraron archivos de audio compatibles.')
+    setImporting(false)
+    if (fileRef.current) fileRef.current.value = ''
+    window.setTimeout(() => setNotice(''), 3500)
+  }
+  const deleteTrack = async (track: Track) => {
+    await removeTrack(track.id)
+    setTracks(items => items.filter(item => item.id !== track.id))
+    if (current?.id === track.id) { audioRef.current?.pause(); setCurrent(null); setPlaying(false) }
+  }
+  const toggleLike = (id: string) => setLiked(items => items.includes(id) ? items.filter(item => item !== id) : [...items, id])
+  const title = navigation.find(item => item.id === section)?.label ?? 'Ajustes'
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <button className="brand" onClick={() => setSection('home')} aria-label="SONORA, inicio">
+          <span className="brand-mark"><AudioLines size={22} strokeWidth={2.2} /></span>
+          <span>SONORA<span className="brand-dot">.</span></span>
+        </button>
+        <div className="side-label">MENÚ</div>
+        <nav className="nav-list">
+          {navigation.map(item => {
+            const Icon = item.icon
+            return <button key={item.id} className={`nav-item ${section === item.id ? 'active' : ''}`} onClick={() => setSection(item.id)}><Icon size={18} /><span>{item.label}</span>{item.id === 'library' && tracks.length > 0 && <small>{tracks.length}</small>}</button>
+          })}
+        </nav>
+        <div className="side-divider" />
+        <div className="side-label">TU ESPACIO</div>
+        <button className={`nav-item ${section === 'settings' ? 'active' : ''}`} onClick={() => setSection('settings')}><Settings size={18}/><span>Ajustes</span></button>
+        <div className="sidebar-bottom">
+          <div className="offline-card"><span className="online-indicator"/><div><strong>Tu música, siempre</strong><small>Biblioteca guardada en este dispositivo</small></div></div>
+          <div className="profile-row"><div className="profile-avatar">S</div><div><strong>Tu espacio</strong><small>Biblioteca personal</small></div><MoreHorizontal size={18}/></div>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumbs"><span>SONORA</span><span className="crumb-slash">/</span><strong>{title}</strong></div>
+          <div className="top-actions">
+            <label className="search-box"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar en tu música..." /><kbd>⌘ K</kbd></label>
+            <button className="icon-button" aria-label="Ajustes" onClick={() => setSection('settings')}><SlidersHorizontal size={18}/></button>
+            <button className="import-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> <span>Importar música</span></button>
+          </div>
+        </header>
+
+        <div className="content">
+          {section === 'home' && <>
+            <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line"/> TU MÚSICA, A TU MANERA</div><h1>El sonido de<br/><span>tu mundo.</span></h1><p>Todo lo que escuchas, en un solo lugar.</p></div><div className="hero-art" aria-hidden="true"><div className="hero-orbit orbit-one"/><div className="hero-orbit orbit-two"/><div className="hero-disc"><div className="disc-center"><AudioLines size={34}/></div></div><div className="floating-note note-one">♪</div><div className="floating-note note-two">♫</div></div></section>
+            <section className="quick-actions"><button className="quick-card import-card" onClick={() => fileRef.current?.click()}><span className="quick-icon"><Upload size={19}/></span><span><strong>Importa tu música</strong><small>Añade archivos desde tu dispositivo</small></span><Plus size={18} className="quick-arrow"/></button><button className="quick-card library-card" onClick={() => setSection('library')}><span className="quick-icon"><Disc3 size={19}/></span><span><strong>Tu biblioteca</strong><small>{tracks.length ? `${tracks.length} canciones guardadas` : 'Empieza a crear tu colección'}</small></span><ChevronDown size={18} className="quick-arrow rotate-arrow"/></button></section>
+            <section className="section-block"><div className="section-heading"><div><span className="eyebrow">TU COLECCIÓN</span><h2>Escuchado recientemente</h2></div><button className="text-button" onClick={() => setSection('library')}>Ver biblioteca <span>↗</span></button></div>
+              {tracks.length ? <TrackList tracks={tracks.slice(0,5)} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}
+            </section>
+            <section className="bottom-note"><div className="note-icon"><ArrowDownToLine size={18}/></div><div><strong>Tu música también puede estar sin conexión.</strong><p>Los archivos que importes se guardan en este dispositivo, no se suben a ningún servidor.</p></div><span className="note-tag">PRIVADO</span></section>
+          </>}
+
+          {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div>{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
+
+          {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.2</span></div></section>}
+
+          {section === 'explore' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVOS SONIDOS</span><h1>Explorar</h1><p>Una puerta abierta a nuevas formas de escuchar.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><Compass size={28}/></div><h3>Estamos preparando el siguiente destino.</h3><p>Las fuentes de música online se añadirán cuando tengamos integraciones autorizadas.</p><span className="coming-label">EN DESARROLLO · 0.6</span></div></section>}
+
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Primera versión de desarrollo.</p></div><span className="version-pill">0.1.0</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
+        </div>
+      </main>
+
+      <footer className="player-bar">
+        <div className="now-playing">{current ? <div className={`mini-cover ${coverColors[tracks.findIndex(t => t.id === current.id) % coverColors.length]}`}><Music2 size={19}/></div> : <div className="mini-cover empty-cover"><AudioLines size={19}/></div>}<div className="track-meta"><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></div>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={17} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div>
+        <div className="player-controls"><div className="control-buttons"><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={17} fill="currentColor"/></button><button className="play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={17} fill="currentColor"/></button></div><div className="timeline"><span>{formatTime(progress)}</span><input aria-label="Progreso" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (audioRef.current) audioRef.current.currentTime = value }}/><span>{formatTime(duration)}</span></div></div>
+        <div className="player-extra"><Volume2 size={18}/><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => setVolume(Number(event.target.value))}/><button className="queue-button" aria-label="Abrir biblioteca" onClick={() => setSection('library')}><ListMusic size={19}/></button></div>
+      </footer>
+      <audio ref={audioRef} onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onEnded={() => nextTrack(1)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}/>
+      <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" multiple hidden onChange={event => importFiles(event.target.files)}/>
+      {notice && <div className="toast"><Check size={16}/>{notice}<button onClick={() => setNotice('')} aria-label="Cerrar"><X size={15}/></button></div>}
+      {importing && <div className="import-overlay"><div className="import-spinner"/><span>Preparando tu música…</span></div>}
+    </div>
+  )
+}
+
+function EmptyState({ onImport }: { onImport: () => void }) {
+  return <div className="empty-state"><div className="empty-art"><Disc3 size={34}/><span>♪</span></div><h3>Tu música empieza aquí.</h3><p>Importa tus archivos de audio y construye una biblioteca que sea solo tuya.</p><button className="primary-button" onClick={onImport}><FolderPlus size={17}/> Importar archivos</button><small>MP3 · WAV · FLAC · M4A · OGG</small></div>
+}
+
+function TrackList({ tracks, current, playing, liked, onPlay, onLike, onDelete }: {
+  tracks: Track[]; current: Track | null; playing: boolean; liked: string[]
+  onPlay: (track: Track) => void; onLike: (id: string) => void; onDelete: (track: Track) => void
+}) {
+  if (!tracks.length) return <div className="no-results">No hay resultados para esta búsqueda.</div>
+  return <div className="track-table"><div className="track-table-head"><span>#</span><span>TÍTULO</span><span>ÁLBUM</span><span>FECHA AÑADIDA</span><span> </span></div>{tracks.map((track, index) => {
+    const active = current?.id === track.id
+    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><button className="delete-track" onClick={() => onDelete(track)} aria-label="Eliminar canción"><MoreHorizontal size={18}/></button></span></div>
+  })}</div>
+}
