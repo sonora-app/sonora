@@ -236,3 +236,8 @@
 .apple-music-status{padding:7px 10px;border:1px solid #9b83ff30;border-radius:7px;color:#b7a5ff;font-size:10px;white-space:nowrap}
 .explore-content{min-height:250px}
 @media(max-width:760px){.explore-tabs{gap:4px;margin-top:-7px}.explore-tabs button{padding:9px 12px;font-size:11px}.discovery-feature{min-height:210px;padding:20px}.discovery-shortcuts{grid-template-columns:1fr}.apple-music-panel{align-items:flex-start;flex-direction:column;gap:12px}}
+
+.library-import-actions{display:flex;align-items:center;gap:9px}
+.library-import-actions .secondary-button{display:inline-flex;align-items:center;gap:7px;padding:10px 13px;border:1px solid var(--line);border-radius:8px;background:#171720;color:#c5c2d0;font-size:12px}
+.track-cover img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+@media(max-width:600px){.library-import-actions{gap:6px}.library-import-actions .secondary-button{padding:10px 9px;font-size:11px}}
