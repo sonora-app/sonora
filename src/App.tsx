@@ -20,11 +20,11 @@ const navigation: NavItem[] = [
 const coverColors = ['cover-violet', 'cover-blue', 'cover-orange', 'cover-green', 'cover-pink']
 
 const radioStations = [
-  { id: 'groovesalad', name: 'Groove Salad', genre: 'Ambient · Downtempo', description: 'Ritmos suaves y electrónica relajada.', url: 'https://ice5.somafm.com/groovesalad-128-mp3', color: 'cover-violet' },
-  { id: 'indiepop', name: 'Indie Pop Rocks!', genre: 'Indie · Alternativa', description: 'Guitarras, melodías y nuevos sonidos.', url: 'https://ice5.somafm.com/indiepop-128-mp3', color: 'cover-blue' },
-  { id: 'secretagent', name: 'Secret Agent', genre: 'Cine · Espionaje', description: 'Bandas sonoras y ambientes de película.', url: 'https://ice5.somafm.com/secretagent-128-mp3', color: 'cover-orange' },
-  { id: 'defcon', name: 'DEF CON Radio', genre: 'Electrónica · Experimental', description: 'Sonidos electrónicos y energía digital.', url: 'https://ice5.somafm.com/defcon-128-mp3', color: 'cover-green' },
-  { id: 'dronezone', name: 'Drone Zone', genre: 'Ambient · Instrumental', description: 'Paisajes sonoros para concentrarte.', url: 'https://ice5.somafm.com/dronezone-128-mp3', color: 'cover-pink' },
+  { id: 'groovesalad', name: 'Groove Salad', genre: 'Ambient · Downtempo', description: 'Ritmos suaves y electrónica relajada.', urls: ['https://ice4.somafm.com/groovesalad-128-mp3', 'https://ice5.somafm.com/groovesalad-128-mp3'], color: 'cover-violet' },
+  { id: 'indiepop', name: 'Indie Pop Rocks!', genre: 'Indie · Alternativa', description: 'Guitarras, melodías y nuevos sonidos.', urls: ['https://ice2.somafm.com/indiepop-128-mp3', 'https://ice5.somafm.com/indiepop-128-mp3'], color: 'cover-blue' },
+  { id: 'secretagent', name: 'Secret Agent', genre: 'Cine · Espionaje', description: 'Bandas sonoras y ambientes de película.', urls: ['https://ice2.somafm.com/secretagent-128-mp3', 'https://ice5.somafm.com/secretagent-128-mp3'], color: 'cover-orange' },
+  { id: 'defcon', name: 'DEF CON Radio', genre: 'Electrónica · Experimental', description: 'Sonidos electrónicos y energía digital.', urls: ['https://ice2.somafm.com/defcon-128-mp3', 'https://ice5.somafm.com/defcon-128-mp3'], color: 'cover-green' },
+  { id: 'dronezone', name: 'Drone Zone', genre: 'Ambient · Instrumental', description: 'Paisajes sonoros para concentrarte.', urls: ['https://ice2.somafm.com/dronezone-128-mp3', 'https://ice5.somafm.com/dronezone-128-mp3'], color: 'cover-pink' },
 ]
 
 async function fingerprint(file: Blob): Promise<string> {
@@ -89,6 +89,7 @@ export default function App() {
   const audioRef = useRef<HTMLAudioElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const objectUrl = useRef<string | null>(null)
+  const radioFallbackRef = useRef<{ urls: string[]; index: number } | null>(null)
 
   useEffect(() => { getTracks().then(setTracks).catch(() => setNotice('No se pudo abrir la biblioteca local.')) }, [])
   useEffect(() => {
@@ -106,10 +107,12 @@ export default function App() {
   const filtered = useMemo(() => tracks.filter(track => `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(query.toLowerCase())), [tracks, query])
   const playRadio = (station: typeof radioStations[number]) => {
     const audio = audioRef.current
+    radioFallbackRef.current = { urls: station.urls, index: 0 }
     if (audio) {
       audio.pause()
-      audio.src = station.url
+      audio.src = station.urls[0]
       audio.volume = volume
+      audio.load()
       audio.play().then(() => setPlaying(true)).catch(() => {
         setPlaying(false)
         setNotice('No se pudo iniciar esta emisora. Prueba otra vez.')
@@ -124,7 +127,7 @@ export default function App() {
       addedAt: Date.now(),
       blob: new Blob(),
       mimeType: 'audio/mpeg',
-      streamUrl: station.url,
+      streamUrl: station.urls[0],
     })
     setPlaying(true)
     setProgress(0)
@@ -291,7 +294,7 @@ export default function App() {
             <p className="radio-attribution">Emisiones proporcionadas por <a href="https://somafm.com/" target="_blank" rel="noreferrer">SomaFM</a>. SONORA no aloja ni almacena estas emisiones.</p>
           </section>}
 
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.4.1 · radio online y logo renovado.</p></div><span className="version-pill">0.4.1</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.4.2 · radio online y logo renovado.</p></div><span className="version-pill">0.4.2</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
       </main>
 
@@ -301,7 +304,22 @@ export default function App() {
         <div className="player-extra"><Volume2 size={18}/><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => setVolume(Number(event.target.value))}/><button className="queue-button" aria-label="Abrir biblioteca" onClick={() => setSection('library')}><ListMusic size={19}/></button></div>
       </footer>
       {playerOpen && <div className="full-player" role="dialog" aria-modal="true" aria-label="Reproductor de SONORA"><div className="full-player-top"><button className="full-player-close" onClick={() => setPlayerOpen(false)} aria-label="Cerrar reproductor"><X size={21}/></button><span>{current?.streamUrl ? 'RADIO EN DIRECTO' : 'REPRODUCIENDO DESDE TU BIBLIOTECA'}</span><button className="full-player-queue" onClick={() => { setPlayerOpen(false); setSection('library') }} aria-label="Abrir biblioteca"><ListMusic size={20}/></button></div><div className="full-player-content"><div className={`full-cover ${current ? coverColors[Math.max(0, tracks.findIndex(t => t.id === current.id)) % coverColors.length] : 'empty-cover'}`}>{current ? <Music2 size={68}/> : <AudioLines size={68}/>}</div><div className="full-track-info"><div><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></div>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={22} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div><div className="full-timeline">{current?.streamUrl ? <div className="live-indicator"><span/> EN DIRECTO</div> : <><input aria-label="Progreso de la canción" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (audioRef.current) audioRef.current.currentTime = value }}/><div><span>{formatTime(progress)}</span><span>{formatTime(duration)}</span></div></>}</div><div className="full-controls"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={20}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={23} fill="currentColor"/></button><button className="full-play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={27} fill="currentColor"/> : <Play size={27} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={23} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label="Cambiar repetición" onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={20}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="full-player-bottom"><span>{shuffle ? 'Aleatorio activado' : 'Orden de biblioteca'}</span><span>{repeatMode === 'off' ? 'Sin repetición' : repeatMode === 'all' ? 'Repetir biblioteca' : 'Repetir canción'}</span></div></div></div>}
-      <audio ref={audioRef} preload="none" onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { if (current?.streamUrl) { setPlaying(false); setNotice('Esta emisora no está disponible ahora. Prueba otra.') } }}/>
+      <audio ref={audioRef} preload="none" onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => {
+        const fallback = radioFallbackRef.current
+        if (current?.streamUrl && fallback && fallback.index < fallback.urls.length - 1) {
+          fallback.index += 1
+          const audio = audioRef.current
+          if (audio) {
+            audio.src = fallback.urls[fallback.index]
+            audio.play().then(() => setPlaying(true)).catch(() => {
+              setPlaying(false)
+              setNotice('No se pudo conectar con esta emisora. Prueba otra.')
+            })
+          }
+          return
+        }
+        if (current?.streamUrl) { setPlaying(false); setNotice('Esta emisora no está disponible ahora. Prueba otra.') }
+      }/>
       <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" multiple hidden onChange={event => importFiles(event.target.files)}/>
       {notice && <div className="toast"><Check size={16}/>{notice}<button onClick={() => setNotice('')} aria-label="Cerrar"><X size={15}/></button></div>}
       {importing && <div className="import-overlay"><div className="import-spinner"/><span>Preparando tu música…</span></div>}
