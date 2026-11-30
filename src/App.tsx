@@ -61,7 +61,7 @@ function loadYouTubeApi(): Promise<YouTubeApi> {
   const host = window as YouTubeWindow
   if (host.YT?.Player) return Promise.resolve(host.YT)
   if (youtubeApiPromise) return youtubeApiPromise
-  youtubeApiPromise = new Promise((resolve, reject) => {
+  youtubeApiPromise = new Promise<YouTubeApi>((resolve, reject) => {
     const previousReady = host.onYouTubeIframeAPIReady
     host.onYouTubeIframeAPIReady = () => {
       previousReady?.()
@@ -77,7 +77,7 @@ function loadYouTubeApi(): Promise<YouTubeApi> {
       document.head.appendChild(script)
     }
   }).catch(error => { youtubeApiPromise = null; throw error })
-  return youtubeApiPromise
+  return youtubeApiPromise!
 }
 
 type PodcastEpisode = {
