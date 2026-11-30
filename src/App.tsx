@@ -20,8 +20,27 @@ const navigation: NavItem[] = [
 const coverColors = ['cover-violet', 'cover-blue', 'cover-orange', 'cover-green', 'cover-pink']
 
 async function fingerprint(file: Blob): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  const buffer = await file.arrayBuffer()
+  if (globalThis.crypto?.subtle?.digest) {
+    try {
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', buffer)
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    } catch {
+      // Continue with the local fallback on browsers where Web Crypto is restricted.
+    }
+  }
+  const bytes = new Uint8Array(buffer)
+  let first = 0x811c9dc5
+  let second = 0x9e3779b9
+  for (let index = 0; index < bytes.length; index++) {
+    first = Math.imul(first ^ bytes[index], 0x01000193)
+    second = Math.imul(second ^ (bytes[index] + index), 0x85ebca6b)
+  }
+  return `local-${bytes.length}-${(first >>> 0).toString(16)}-${(second >>> 0).toString(16)}`
+}
+
+function createTrackId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `track-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
 function readMetadata(file: File): Promise<{ title: string; artist: string; album: string; duration: number }> {
@@ -132,25 +151,30 @@ export default function App() {
   const importFiles = async (files: FileList | null) => {
     if (!files?.length) return
     setImporting(true)
-    const accepted = Array.from(files).filter(file => file.type.startsWith('audio/') || /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i.test(file.name))
-    const knownHashes = new Set<string>()
-    for (const track of tracks) {
-      const hash = track.hash || await fingerprint(track.blob)
-      knownHashes.add(hash)
-      if (!track.hash) track.hash = hash
-    }
-    const additions: Track[] = []
-    let duplicates = 0
-    for (const file of accepted) {
-      const hash = await fingerprint(file)
-      if (knownHashes.has(hash)) { duplicates++; continue }
-      knownHashes.add(hash)
-      const metadata = await readMetadata(file)
-      additions.push({ id: crypto.randomUUID(), ...metadata, addedAt: Date.now(), blob: file, mimeType: file.type || 'audio/mpeg', hash })
-    }
     try {
-      if (additions.length) await saveTracks(additions)
-      if (tracks.some(track => track.hash)) await saveTracks(tracks)
+      const accepted = Array.from(files).filter(file => file.type.startsWith('audio/') || /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i.test(file.name))
+      const knownHashes = new Set<string>()
+      for (const track of tracks) {
+        const hash = track.hash || await fingerprint(track.blob)
+        knownHashes.add(hash)
+        if (!track.hash) track.hash = hash
+      }
+      const additions: Track[] = []
+      let duplicates = 0
+      for (const file of accepted) {
+        const hash = await fingerprint(file)
+        if (knownHashes.has(hash)) { duplicates++; continue }
+        knownHashes.add(hash)
+        const metadata = await readMetadata(file)
+        additions.push({ id: createTrackId(), ...metadata, addedAt: Date.now(), blob: file, mimeType: file.type || 'audio/mpeg', hash })
+      }
+      try {
+        if (additions.length) await saveTracks(additions)
+        if (tracks.some(track => track.hash)) await saveTracks(tracks)
+      } catch {
+        setNotice('No se pudo guardar. Puede que el almacenamiento del navegador esté lleno.')
+        return
+      }
       const updated = [...additions, ...tracks]
       setTracks(updated)
       if (!accepted.length) setNotice('No se encontraron archivos de audio compatibles.')
@@ -158,11 +182,12 @@ export default function App() {
       else if (additions.length) setNotice(`${additions.length} ${additions.length === 1 ? 'canción añadida' : 'canciones añadidas'} a tu biblioteca`)
       else setNotice('Esa música ya está en tu biblioteca. No se añadieron duplicados.')
     } catch {
-      setNotice('No se pudo guardar. Puede que el almacenamiento del navegador esté lleno.')
+      setNotice('No se pudo preparar el archivo de audio. Prueba con otro formato.')
+    } finally {
+      setImporting(false)
+      if (fileRef.current) fileRef.current.value = ''
+      window.setTimeout(() => setNotice(''), 3500)
     }
-    setImporting(false)
-    if (fileRef.current) fileRef.current.value = ''
-    window.setTimeout(() => setNotice(''), 3500)
   }
   const deleteTrack = async (track: Track) => {
     await removeTrack(track.id)
@@ -223,7 +248,7 @@ export default function App() {
 
           {section === 'explore' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVOS SONIDOS</span><h1>Explorar</h1><p>Una puerta abierta a nuevas formas de escuchar.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><Compass size={28}/></div><h3>Estamos preparando el siguiente destino.</h3><p>Las fuentes de música online se añadirán cuando tengamos integraciones autorizadas.</p><span className="coming-label">EN DESARROLLO · 0.6</span></div></section>}
 
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.3 · experiencia móvil y reproductor ampliado.</p></div><span className="version-pill">0.3.0</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.3.1 · importación compatible con móviles.</p></div><span className="version-pill">0.3.1</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
       </main>
 
