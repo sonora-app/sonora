@@ -488,3 +488,30 @@
   .youtube-floating-frame{right:10px;bottom:calc(116px + env(safe-area-inset-bottom))}
   .youtube-floating-frame.centered{left:50%;top:50%;right:auto;bottom:auto}
 }
+
+
+/* SONORA 0.8.10 — video mode is a clean draggable floating window */
+.youtube-video-open{display:none!important}
+.youtube-floating-frame.centered{
+  position:fixed!important;z-index:80!important;
+  left:50%!important;top:50%!important;right:auto!important;bottom:auto!important;
+  width:200px!important;height:229px!important;min-width:200px!important;min-height:229px!important;
+  transform:translate(-50%,-50%)!important;
+}
+.youtube-floating-frame.centered .youtube-drag-handle{
+  position:relative;z-index:2;display:flex!important;
+  width:100%;height:29px;min-height:29px;
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.youtube-floating-frame.centered .youtube-drag-handle:active{cursor:grabbing}
+.youtube-floating-frame.centered .youtube-api-mount,
+.youtube-floating-frame.centered .youtube-api-mount iframe{
+  position:relative!important;inset:auto!important;
+  width:200px!important;height:200px!important;min-width:200px!important;min-height:200px!important;
+}
+.youtube-floating-frame[style*="left"]{
+  z-index:80!important;
+}
+.youtube-floating-frame[style*="left"] .youtube-drag-handle{
+  position:relative;z-index:2;display:flex!important;cursor:grab;touch-action:none;
+}
