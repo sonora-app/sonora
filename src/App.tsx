@@ -807,7 +807,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => setSection('home')} aria-label="SONORA, inicio">
-          <span className="brand-mark"><img src="/sonora-s.svg?v=0.8.7" alt="" /></span>
+          <span className="brand-mark"><img src="/sonora-s.svg?v=0.8.8" alt="" /></span>
           <span>SONORA<span className="brand-dot">.</span></span>
         </button>
         <div className="side-label">MENÚ</div>
@@ -877,7 +877,7 @@ export default function App() {
               <p className="catalog-note">Las recomendaciones personalizadas se irán formando a partir de tus escuchas y favoritos. Tu biblioteca local seguirá guardada en este dispositivo.</p>
             </div>}
             {exploreTab === 'music' && <div className="explore-content">
-              <button className="youtube-manual-open" onClick={() => setYoutubeSearchOpen(value => !value)}><Search size={16}/>{youtubeSearchOpen ? 'Cerrar búsqueda de YouTube' : 'Buscar o vincular una canción en YouTube'}</button>
+              <button className="youtube-manual-open" onClick={() => { if (youtubeSearchOpen && spotifyManualMode) setSpotifyManualMode(false); setYoutubeSearchOpen(value => !value) }}><Search size={16}/>{youtubeSearchOpen ? 'Cerrar búsqueda de YouTube' : 'Buscar o vincular una canción en YouTube'}</button>
               {youtubeSearchOpen && <section className="youtube-discovery">
                 <div className="youtube-heading"><div><span className="eyebrow">REPRODUCCIÓN COMPLETA</span><h2>Buscar en YouTube</h2><p>Elige el vídeo correcto una sola vez y quedará vinculado a tu biblioteca.</p></div><span className="youtube-brand">YouTube</span></div>
                 <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchYouTube() }}>
@@ -889,6 +889,7 @@ export default function App() {
                   <img src={video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url || ''} alt="" loading="lazy"/><span><strong>{video.snippet.title}</strong><small>{video.snippet.channelTitle}</small></span><Play size={17} fill="currentColor"/>
                 </button>)}</div>}
                 <p className="catalog-note">El vídeo se reproduce directamente desde YouTube, con sus controles y anuncios cuando correspondan. Google aplica una cuota diaria de búsquedas.</p>
+                {spotifyManualMode && <button className="spotify-match-later" onClick={advanceSpotifyMatch}>Saltar esta canción y continuar con la siguiente</button>}
               </section>}
               <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchMusic() }}>
                 <Search size={19}/><input value={musicQuery} onChange={event => setMusicQuery(event.target.value)} placeholder="¿Qué quieres escuchar?" aria-label="Buscar canciones"/>
@@ -927,7 +928,7 @@ export default function App() {
               </>}
             </div>}
           </section>}
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.8.7 · biblioteca, búsqueda musical, podcasts y YouTube.</p></div><span className="version-pill">0.8.7</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>YouTube para vídeos musicales e iTunes para búsqueda y podcasts.</p></div><span className="setting-status">Conectados</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.8.8 · biblioteca, búsqueda musical, podcasts y YouTube.</p></div><span className="version-pill">0.8.8</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>YouTube para vídeos musicales e iTunes para búsqueda y podcasts.</p></div><span className="setting-status">Conectados</span></div></div></section>}
         </div>
       </main>
 
