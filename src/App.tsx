@@ -38,6 +38,10 @@ type MusicResult = {
   previewUrl?: string
   trackTimeMillis?: number
 }
+type YouTubeResult = {
+  id: { videoId: string }
+  snippet: { title: string; channelTitle: string; thumbnails?: { medium?: { url: string }; default?: { url: string } } }
+}
 type PodcastEpisode = {
   trackId: number
   trackName: string
@@ -113,6 +117,11 @@ export default function App() {
   const [musicResults, setMusicResults] = useState<MusicResult[]>([])
   const [musicLoading, setMusicLoading] = useState(false)
   const [musicError, setMusicError] = useState('')
+  const [youtubeQuery, setYoutubeQuery] = useState('')
+  const [youtubeResults, setYoutubeResults] = useState<YouTubeResult[]>([])
+  const [youtubeLoading, setYoutubeLoading] = useState(false)
+  const [youtubeError, setYoutubeError] = useState('')
+  const [selectedYoutube, setSelectedYoutube] = useState<YouTubeResult | null>(null)
   const [podcastQuery, setPodcastQuery] = useState('')
   const [podcastResults, setPodcastResults] = useState<PodcastShow[]>([])
   const [selectedPodcast, setSelectedPodcast] = useState<PodcastShow | null>(null)
@@ -254,6 +263,47 @@ export default function App() {
       setPlaying(false)
       setNotice('No se pudo reproducir este episodio. Prueba otro.')
     })
+  }
+  const searchYouTube = async (overrideQuery?: string) => {
+    const term = (overrideQuery ?? youtubeQuery).trim()
+    if (!term) return
+    const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY
+    if (!apiKey) {
+      setYoutubeError('Falta configurar la clave de YouTube. Revisa el secreto de GitHub.')
+      return
+    }
+    setYoutubeQuery(term)
+    setYoutubeLoading(true)
+    setYoutubeError('')
+    setSelectedYoutube(null)
+    try {
+      const params = new URLSearchParams({
+        part: 'snippet',
+        type: 'video',
+        videoEmbeddable: 'true',
+        maxResults: '10',
+        q: term,
+        key: apiKey,
+      })
+      const response = await fetch(`https://www.googleapis.com/youtube/v3/search?${params.toString()}`)
+      const data = await response.json() as { items?: YouTubeResult[]; error?: { message?: string } }
+      if (!response.ok) throw new Error(data.error?.message || 'No se pudo consultar YouTube.')
+      const results = (data.items ?? []).filter(item => item.id?.videoId)
+      setYoutubeResults(results)
+      if (!results.length) setYoutubeError('No se encontraron vídeos que se puedan reproducir aquí.')
+    } catch (error) {
+      setYoutubeError(error instanceof Error && error.message.includes('quota')
+        ? 'Se alcanzó la cuota diaria de búsquedas de YouTube. Prueba mañana.'
+        : 'No se pudo buscar en YouTube. Comprueba la conexión y las restricciones de la clave.')
+    } finally {
+      setYoutubeLoading(false)
+    }
+  }
+  const searchYoutubeTrack = (track: Track) => {
+    const term = `${track.title} ${track.artist}`
+    setSection('explore')
+    setExploreTab('music')
+    void searchYouTube(term)
   }
   const searchMusic = async () => {
     const term = musicQuery.trim()
@@ -527,12 +577,12 @@ export default function App() {
             <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line"/> TU MÚSICA, A TU MANERA</div><h1>El sonido de<br/><span>tu mundo.</span></h1><p>Todo lo que escuchas, en un solo lugar.</p></div><div className="hero-art" aria-hidden="true"><div className="hero-orbit orbit-one"/><div className="hero-orbit orbit-two"/><div className="hero-disc"><div className="disc-center"><AudioLines size={34}/></div></div><div className="floating-note note-one">♪</div><div className="floating-note note-two">♫</div></div></section>
             <section className="quick-actions"><button className="quick-card import-card" onClick={() => fileRef.current?.click()}><span className="quick-icon"><Upload size={19}/></span><span><strong>Importa tu música</strong><small>Añade archivos desde tu dispositivo</small></span><Plus size={18} className="quick-arrow"/></button><button className="quick-card library-card" onClick={() => setSection('library')}><span className="quick-icon"><Disc3 size={19}/></span><span><strong>Tu biblioteca</strong><small>Tu colección personal</small></span><ChevronDown size={18} className="quick-arrow rotate-arrow"/></button></section>
             <section className="section-block"><div className="section-heading"><div><span className="eyebrow">TU COLECCIÓN</span><h2>{query ? 'Resultados de búsqueda' : 'Escuchado recientemente'}</h2></div><button className="text-button" onClick={() => setSection('library')}>Ver biblioteca <span>↗</span></button></div>
-              {filtered.length ? <TrackList tracks={filtered.slice(0,5)} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack}/> : query ? <div className="no-results">No hay resultados para esta búsqueda.</div> : <EmptyState onImport={() => fileRef.current?.click()}/>}
+              {filtered.length ? <TrackList tracks={filtered.slice(0,5)} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack} onYoutubeSearch={searchYoutubeTrack}/> : query ? <div className="no-results">No hay resultados para esta búsqueda.</div> : <EmptyState onImport={() => fileRef.current?.click()}/>}
             </section>
             <section className="bottom-note"><div className="note-icon"><ArrowDownToLine size={18}/></div><div><strong>Tu música también puede estar sin conexión.</strong><p>Los archivos que importes se guardan en este dispositivo, no se suben a ningún servidor.</p></div><span className="note-tag">PRIVADO</span></section>
           </>}
 
-          {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><div className="library-import-actions"><button className="secondary-button" onClick={() => spotifyFileRef.current?.click()}><Upload size={16}/> Importar Spotify</button><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div></div>{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
+          {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><div className="library-import-actions"><button className="secondary-button" onClick={() => spotifyFileRef.current?.click()}><Upload size={16}/> Importar Spotify</button><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div></div>{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack} onYoutubeSearch={searchYoutubeTrack}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
 
           {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.5.0</span></div></section>}
 
@@ -561,6 +611,22 @@ export default function App() {
               <p className="catalog-note">Las recomendaciones personalizadas se irán formando a partir de tus escuchas y favoritos. Tu biblioteca local seguirá guardada en este dispositivo.</p>
             </div>}
             {exploreTab === 'music' && <div className="explore-content">
+              <section className="youtube-discovery">
+                <div className="youtube-heading"><div><span className="eyebrow">REPRODUCCIÓN COMPLETA</span><h2>Buscar en YouTube</h2><p>Encuentra la canción y reprodúcela en el reproductor oficial de YouTube.</p></div><span className="youtube-brand">YouTube</span></div>
+                <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchYouTube() }}>
+                  <Search size={19}/><input value={youtubeQuery} onChange={event => setYoutubeQuery(event.target.value)} placeholder="Canción o artista..." aria-label="Buscar en YouTube"/>
+                  <button type="submit" disabled={youtubeLoading || !youtubeQuery.trim()}>{youtubeLoading ? 'Buscando…' : 'Buscar'}</button>
+                </form>
+                {youtubeError && <p className="podcast-error">{youtubeError}</p>}
+                {selectedYoutube && <div className="youtube-player-panel">
+                  <div className="youtube-video-frame"><iframe title={selectedYoutube.snippet.title} src={`https://www.youtube.com/embed/${selectedYoutube.id.videoId}?playsinline=1&controls=1&rel=0`} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/></div>
+                  <strong>{selectedYoutube.snippet.title}</strong><small>{selectedYoutube.snippet.channelTitle}</small>
+                </div>}
+                {youtubeResults.length > 0 && <div className="youtube-results">{youtubeResults.map(video => <button className={selectedYoutube?.id.videoId === video.id.videoId ? 'youtube-result active' : 'youtube-result'} key={video.id.videoId} onClick={() => setSelectedYoutube(video)}>
+                  <img src={video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url || ''} alt="" loading="lazy"/><span><strong>{video.snippet.title}</strong><small>{video.snippet.channelTitle}</small></span><Play size={17} fill="currentColor"/>
+                </button>)}</div>}
+                <p className="catalog-note">El vídeo se reproduce directamente desde YouTube, con sus controles y anuncios cuando correspondan. Google aplica una cuota diaria de búsquedas.</p>
+              </section>
               <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchMusic() }}>
                 <Search size={19}/><input value={musicQuery} onChange={event => setMusicQuery(event.target.value)} placeholder="¿Qué quieres escuchar?" aria-label="Buscar canciones"/>
                 <button type="submit" disabled={musicLoading || !musicQuery.trim()}>{musicLoading ? 'Buscando…' : 'Buscar'}</button>
@@ -625,11 +691,12 @@ function EmptyState({ onImport }: { onImport: () => void }) {
 function TrackList({ tracks, current, playing, liked, onPlay, onLike, onDelete }: {
   tracks: Track[]; current: Track | null; playing: boolean; liked: string[]
   onPlay: (track: Track) => void; onLike: (id: string) => void; onDelete: (track: Track) => void
+  onYoutubeSearch?: (track: Track) => void
 }) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   if (!tracks.length) return <div className="no-results">No hay resultados para esta búsqueda.</div>
   return <div className="track-table"><div className="track-table-head"><span>#</span><span>TÍTULO</span><span>ÁLBUM</span><span>FECHA AÑADIDA</span><span> </span></div>{tracks.map((track, index) => {
     const active = current?.id === track.id
-    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{track.artworkUrl ? <img src={track.artworkUrl} alt="" loading="lazy"/> : active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><div className="track-menu-wrap"><button className="delete-track" onClick={() => setOpenMenuId(openMenuId === track.id ? null : track.id)} aria-label="Más opciones" aria-expanded={openMenuId === track.id}><MoreHorizontal size={18}/></button>{openMenuId === track.id && <div className="track-menu"><button onClick={() => { onPlay(track); setOpenMenuId(null) }}>Reproducir</button><button onClick={() => { onLike(track.id); setOpenMenuId(null) }}>{liked.includes(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'}</button><button className="danger-action" onClick={() => { onDelete(track); setOpenMenuId(null) }}>Eliminar de biblioteca</button></div>}</div></span></div>
+    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{track.artworkUrl ? <img src={track.artworkUrl} alt="" loading="lazy"/> : active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><div className="track-menu-wrap"><button className="delete-track" onClick={() => setOpenMenuId(openMenuId === track.id ? null : track.id)} aria-label="Más opciones" aria-expanded={openMenuId === track.id}><MoreHorizontal size={18}/></button>{openMenuId === track.id && <div className="track-menu"><button onClick={() => { onPlay(track); setOpenMenuId(null) }}>Reproducir</button>{track.catalogOnly && onYoutubeSearch && <button onClick={() => { onYoutubeSearch(track); setOpenMenuId(null) }}>Buscar en YouTube</button>}<button onClick={() => { onLike(track.id); setOpenMenuId(null) }}>{liked.includes(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'}</button><button className="danger-action" onClick={() => { onDelete(track); setOpenMenuId(null) }}>Eliminar de biblioteca</button></div>}</div></span></div>
   })}</div>
 }
