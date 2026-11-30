@@ -87,3 +87,27 @@
 @media(prefers-reduced-motion:reduce){.hero-disc{animation:none}*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 
 @media(max-width:760px){.sidebar{height:calc(64px + env(safe-area-inset-bottom));padding-bottom:calc(5px + env(safe-area-inset-bottom))}}
+
+
+/* SONORA 0.4.0 — online radio */
+.radio-intro{display:flex;align-items:center;gap:13px;padding:15px 17px;margin:-8px 0 20px;border:1px solid #8e79ef24;border-radius:11px;background:#8e79ef09}
+.radio-intro-icon{width:39px;height:39px;display:grid;place-items:center;border-radius:10px;background:#947bff18;color:#b6a4ff;flex:none}
+.radio-intro strong{font-size:12px}.radio-intro p{margin:4px 0 0;color:#858394;font-size:10px;line-height:1.5}
+.radio-live-dot,.live-indicator span{width:8px;height:8px;border-radius:50%;background:#79d9a8;box-shadow:0 0 10px #79d9a877;flex:none}
+.radio-live-dot{margin-left:auto}
+.radio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.radio-card{display:flex;gap:14px;min-width:0;padding:13px;border:1px solid var(--line);border-radius:12px;background:#11121a;transition:border-color .2s,transform .2s}
+.radio-card:hover{border-color:#a18aff55;transform:translateY(-2px)}
+.radio-cover{width:112px;min-height:132px;border-radius:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#ffffffdc;flex:none}
+.radio-cover span{font-size:8px;font-weight:800;letter-spacing:1.3px}
+.radio-card-info{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:4px 0}
+.radio-genre{color:#a18aff;font-size:8px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.radio-card-info h3{margin:8px 0 5px;color:#eeeaf9;font:700 14px Manrope,sans-serif}
+.radio-card-info p{margin:0 0 12px;color:#858394;font-size:10px;line-height:1.5}
+.radio-play-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-top:auto;padding:9px 11px;border:0;border-radius:7px;background:#8d70f2;color:#fff;font-size:10px;font-weight:700}
+.radio-play-button:hover{background:#a18aff}
+.radio-attribution{margin:18px 0 0;color:#777585;font-size:10px;line-height:1.6}
+.radio-attribution a{color:#b6a4ff;text-decoration:none}
+.live-indicator{display:flex;align-items:center;justify-content:center;gap:9px;color:#a8e2c1;font-size:11px;font-weight:800;letter-spacing:1.5px}
+.live-mini{color:#a8e2c1;font-size:9px;font-weight:800;letter-spacing:1px}
+@media(max-width:760px){.radio-grid{grid-template-columns:1fr;gap:10px}.radio-card{padding:10px;gap:12px}.radio-cover{width:92px;min-height:118px}.radio-card-info h3{font-size:13px}.radio-card-info p{font-size:10px}}
