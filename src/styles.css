@@ -345,3 +345,37 @@
     width:200px;height:200px;
   }
 }
+
+
+/* SONORA 0.8.4 — draggable official YouTube mini-player and fluid motion */
+.youtube-compact-player{inset:auto;left:auto;right:auto;bottom:auto;width:0;height:0;padding:0;overflow:visible;background:transparent;border:0;box-shadow:none;pointer-events:none}
+.youtube-compact-player .full-player-content{display:none}
+.youtube-floating-frame{
+  position:fixed;z-index:60;right:18px;bottom:calc(112px + env(safe-area-inset-bottom));
+  width:216px;height:238px;min-width:216px;min-height:238px;padding:0;
+  overflow:hidden;border:1px solid #ffffff28;border-radius:15px;
+  background:#101019;box-shadow:0 16px 48px #000b,0 0 0 1px #a18aff14;
+  animation:sonora-float-in .42s cubic-bezier(.2,.8,.2,1) both;
+  transition:box-shadow .25s,border-color .25s;
+}
+.youtube-floating-frame:hover{border-color:#a18aff75;box-shadow:0 20px 55px #000c,0 0 24px #a18aff24}
+.youtube-drag-handle{height:29px;display:flex;align-items:center;justify-content:space-between;padding:0 9px;background:linear-gradient(100deg,#211b32,#151521);color:#c8baff;font-size:9px;font-weight:800;letter-spacing:1.5px;cursor:grab;touch-action:none;user-select:none}
+.youtube-drag-handle:active{cursor:grabbing}
+.youtube-drag-handle button{width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:6px;background:#ffffff12;color:#eee9ff}
+.youtube-api-mount,.youtube-api-mount iframe{display:block;width:100%!important;height:calc(100% - 29px)!important;min-width:200px;min-height:200px;border:0}
+.youtube-floating-frame.expanded{position:relative;inset:auto;width:min(100%,900px);height:auto;min-height:0;aspect-ratio:16/9;margin:14px auto 0;overflow:hidden;border-radius:13px;animation:sonora-expand-in .32s cubic-bezier(.2,.8,.2,1) both}
+.youtube-floating-frame.expanded .youtube-drag-handle{display:none}
+.youtube-floating-frame.expanded .youtube-api-mount,.youtube-floating-frame.expanded .youtube-api-mount iframe{height:100%!important;min-height:200px}
+.youtube-floating-frame.expanded .youtube-api-mount{position:absolute;inset:0}
+.youtube-mode-switch button{transition:background .22s,color .22s,border-color .22s,transform .22s}
+.youtube-mode-switch button:active{transform:scale(.96)}
+.full-cover.youtube-artwork{animation:sonora-cover-in .5s cubic-bezier(.2,.8,.2,1) both;box-shadow:0 18px 55px #0007}
+.full-cover.youtube-artwork img{transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.full-cover.youtube-artwork:hover img{transform:scale(1.035)}
+.full-play-button,.play-button,.player-icon,.full-player-close{transition:transform .2s ease,background .2s ease,color .2s ease,box-shadow .2s ease}
+.full-play-button:active,.play-button:active{transform:scale(.91)}
+@keyframes sonora-float-in{from{opacity:0;transform:translateY(14px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes sonora-expand-in{from{opacity:.5;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+@keyframes sonora-cover-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:600px){.youtube-floating-frame{right:10px;bottom:calc(116px + env(safe-area-inset-bottom));width:216px;height:238px}.youtube-floating-frame.expanded{width:100%;height:auto;min-height:200px;aspect-ratio:16/9}}
+@media(prefers-reduced-motion:reduce){.youtube-floating-frame,.youtube-floating-frame.expanded,.full-cover.youtube-artwork{animation:none}.youtube-mode-switch button,.full-play-button,.play-button,.player-icon,.full-player-close{transition:none}}
