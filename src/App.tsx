@@ -163,6 +163,11 @@ export default function App() {
   const [youtubeError, setYoutubeError] = useState('')
   const [selectedYoutube, setSelectedYoutube] = useState<YouTubeResult | null>(null)
   const [youtubeTargetTrackId, setYoutubeTargetTrackId] = useState<string | null>(null)
+  const [spotifyMatchQueue, setSpotifyMatchQueue] = useState<Track[]>([])
+  const [spotifyMatchIndex, setSpotifyMatchIndex] = useState(0)
+  const [spotifyMatchCandidate, setSpotifyMatchCandidate] = useState<YouTubeResult | null>(null)
+  const [spotifyMatchLoading, setSpotifyMatchLoading] = useState(false)
+  const [spotifyMatchMessage, setSpotifyMatchMessage] = useState('')
   const [podcastQuery, setPodcastQuery] = useState('')
   const [podcastResults, setPodcastResults] = useState<PodcastShow[]>([])
   const [selectedPodcast, setSelectedPodcast] = useState<PodcastShow | null>(null)
@@ -223,7 +228,18 @@ export default function App() {
   }
 
   useEffect(() => {
-    getTracks().then(setTracks).catch(() => setNotice('No se pudo abrir la biblioteca local.'))
+    getTracks().then(items => {
+      setTracks(items)
+      try {
+        const saved = localStorage.getItem('sonora-spotify-match-queue')
+        if (saved) {
+          const parsed = JSON.parse(saved) as { ids?: string[]; index?: number }
+          const pending = (parsed.ids ?? []).map(id => items.find(track => track.id === id)).filter((track): track is Track => Boolean(track))
+          if (pending.length) { setSpotifyMatchQueue(pending); setSpotifyMatchIndex(Math.min(parsed.index ?? 0, pending.length - 1)) }
+          else localStorage.removeItem('sonora-spotify-match-queue')
+        }
+      } catch { localStorage.removeItem('sonora-spotify-match-queue') }
+    }).catch(() => setNotice('No se pudo abrir la biblioteca local.'))
     // Ask browsers that support it to protect the local music database from automatic eviction.
     if (navigator.storage && typeof navigator.storage.persist === 'function') {
       void navigator.storage.persist().catch(() => false)
@@ -250,6 +266,42 @@ export default function App() {
     return () => window.clearTimeout(timeout)
   }, [notice])
   const filtered = useMemo(() => tracks.filter(track => `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(query.toLowerCase())), [tracks, query])
+  useEffect(() => {
+    if (!spotifyMatchQueue.length || spotifyMatchCandidate || spotifyMatchLoading || spotifyMatchMessage || spotifyMatchIndex >= spotifyMatchQueue.length) return
+    const track = spotifyMatchQueue[spotifyMatchIndex], today = new Date().toISOString().slice(0, 10)
+    let used = 0
+    try { const saved = JSON.parse(localStorage.getItem('sonora-youtube-daily-searches') || '{}') as { date?: string; count?: number }; used = saved.date === today ? (saved.count ?? 0) : 0 } catch { used = 0 }
+    if (used >= 70) { setSpotifyMatchMessage('Has llegado al límite diario de SONORA para buscar vídeos. Tu progreso está guardado; podrás continuar mañana.'); return }
+    setSpotifyMatchLoading(true)
+    const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY
+    if (!apiKey) { setSpotifyMatchLoading(false); setSpotifyMatchMessage('Falta configurar la clave de YouTube.'); return }
+    try { localStorage.setItem('sonora-youtube-daily-searches', JSON.stringify({ date: today, count: used + 1 })) } catch { /* Daily quota guard is best-effort. */ }
+    const params = new URLSearchParams({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '5', q: `${track.title} ${track.artist} official audio`, key: apiKey })
+    let cancelled = false
+    fetch(`https://www.googleapis.com/youtube/v3/search?${params.toString()}`)
+      .then(async response => { const data = await response.json() as { items?: YouTubeResult[]; error?: { message?: string } }; if (!response.ok) throw new Error(data.error?.message || 'No se pudo consultar YouTube.'); return (data.items ?? []).filter(item => item.id?.videoId) })
+      .then(results => { if (!cancelled) { setSpotifyMatchCandidate(results[0] ?? null); if (!results.length) setSpotifyMatchMessage('No apareció una coincidencia clara. Puedes buscarla manualmente o saltarla.') } })
+      .catch(error => { if (!cancelled) setSpotifyMatchMessage(error instanceof Error && error.message.toLowerCase().includes('quota') ? 'YouTube ha agotado su cuota diaria. Tu progreso queda guardado.' : 'No se pudo buscar esta canción. Puedes reintentar o continuar manualmente.') })
+      .finally(() => { if (!cancelled) setSpotifyMatchLoading(false) })
+    return () => { cancelled = true }
+  }, [spotifyMatchQueue, spotifyMatchIndex, spotifyMatchCandidate, spotifyMatchLoading, spotifyMatchMessage])
+  useEffect(() => {
+    if (!spotifyMatchQueue.length) { try { localStorage.removeItem('sonora-spotify-match-queue') } catch { /* ignore */ }; return }
+    try { localStorage.setItem('sonora-spotify-match-queue', JSON.stringify({ ids: spotifyMatchQueue.map(track => track.id), index: spotifyMatchIndex })) } catch { /* Queue persistence is best-effort. */ }
+  }, [spotifyMatchQueue, spotifyMatchIndex])
+  const advanceSpotifyMatch = () => { setSpotifyMatchCandidate(null); setSpotifyMatchMessage(''); setSpotifyMatchIndex(index => index + 1); setYoutubeTargetTrackId(null) }
+  const confirmSpotifyMatch = async () => {
+    const track = spotifyMatchQueue[spotifyMatchIndex], video = spotifyMatchCandidate
+    if (!track || !video) return
+    const updated: Track = { ...track, streamUrl: undefined, catalogOnly: false, youtubeVideoId: video.id.videoId, youtubeTitle: video.snippet.title, youtubeChannel: video.snippet.channelTitle, youtubeThumbnail: video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url }
+    try { await saveTracks([updated]); setTracks(items => items.map(item => item.id === updated.id ? updated : item)); advanceSpotifyMatch() }
+    catch { setSpotifyMatchMessage('No se pudo guardar esta vinculación. Puedes reintentar.') }
+  }
+  const searchSpotifyMatchManually = () => {
+    const track = spotifyMatchQueue[spotifyMatchIndex]
+    if (!track) return
+    setYoutubeTargetTrackId(track.id); setYoutubeQuery(`${track.title} ${track.artist}`); setYoutubeResults([]); setYoutubeError(''); setYoutubeSearchOpen(true); setSection('explore'); setExploreTab('music'); void searchYouTube(`${track.title} ${track.artist}`)
+  }
   const searchPodcasts = async () => {
     const term = podcastQuery.trim()
     if (!term) return
@@ -344,6 +396,7 @@ export default function App() {
       setSection('explore'); setExploreTab('music')
       setNotice('Canción vinculada a YouTube y guardada en tu biblioteca.')
       setYoutubeTargetTrackId(null)
+      if (spotifyMatchQueue[spotifyMatchIndex]?.id === targetId) advanceSpotifyMatch()
       setPlaying(true)
       setPlayerOpen(false)
     } catch {
@@ -724,7 +777,8 @@ export default function App() {
       } else {
         await saveTracks(additions)
         setTracks(currentTracks => [...additions, ...currentTracks])
-        setNotice(`${additions.length} canciones importadas${duplicates ? ` · ${duplicates} duplicadas omitidas` : ''}. Las que tienen vista previa se pueden escuchar.`)
+        setNotice(`${additions.length} canciones importadas${duplicates ? ` · ${duplicates} duplicadas omitidas` : ''}. Buscando coincidencias de YouTube una por una.`)
+        setSpotifyMatchQueue(additions); setSpotifyMatchIndex(0); setSpotifyMatchCandidate(null); setSpotifyMatchMessage('')
       }
     } catch {
       setNotice('No se pudo leer el CSV. Usa el archivo CSV original exportado desde Spotify.')
@@ -746,7 +800,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => setSection('home')} aria-label="SONORA, inicio">
-          <span className="brand-mark"><img src="/sonora-s.svg?v=0.8.6" alt="" /></span>
+          <span className="brand-mark"><img src="/sonora-s.svg?v=0.8.7" alt="" /></span>
           <span>SONORA<span className="brand-dot">.</span></span>
         </button>
         <div className="side-label">MENÚ</div>
@@ -866,7 +920,7 @@ export default function App() {
               </>}
             </div>}
           </section>}
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.8.6 · biblioteca, búsqueda musical, podcasts y YouTube.</p></div><span className="version-pill">0.8.6</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>YouTube para vídeos musicales e iTunes para búsqueda y podcasts.</p></div><span className="setting-status">Conectados</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.8.7 · biblioteca, búsqueda musical, podcasts y YouTube.</p></div><span className="version-pill">0.8.7</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>YouTube para vídeos musicales e iTunes para búsqueda y podcasts.</p></div><span className="setting-status">Conectados</span></div></div></section>}
         </div>
       </main>
 
@@ -896,6 +950,7 @@ export default function App() {
       <audio ref={streamAudioRef} preload="none" onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || current?.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { setPlaying(false); setNotice('No se pudo reproducir este episodio. Prueba otro o inténtalo más tarde.') }}/>
       <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" multiple hidden onChange={event => importFiles(event.target.files)}/>
       <input ref={spotifyFileRef} type="file" accept=".csv,text/csv" hidden onChange={event => importSpotifyCsv(event.target.files?.[0] ?? null)}/>
+      {spotifyMatchQueue.length > 0 && spotifyMatchIndex < spotifyMatchQueue.length && <div className="spotify-match-overlay"><section className="spotify-match-card"><div className="spotify-match-kicker">VINCULACIÓN DE YOUTUBE · {spotifyMatchIndex + 1} DE {spotifyMatchQueue.length}</div><h2>{spotifyMatchQueue[spotifyMatchIndex].title}</h2><p>{spotifyMatchQueue[spotifyMatchIndex].artist}</p>{spotifyMatchLoading ? <div className="spotify-match-status"><span className="import-spinner"/>Buscando una coincidencia reproducible…</div> : spotifyMatchCandidate ? <><div className="spotify-match-result">{(spotifyMatchCandidate.snippet.thumbnails?.medium?.url || spotifyMatchCandidate.snippet.thumbnails?.default?.url) && <img src={spotifyMatchCandidate.snippet.thumbnails?.medium?.url || spotifyMatchCandidate.snippet.thumbnails?.default?.url} alt=""/>}<div><strong>{spotifyMatchCandidate.snippet.title}</strong><small>{spotifyMatchCandidate.snippet.channelTitle}</small></div></div><p className="spotify-match-question">¿Es la canción correcta?</p><div className="spotify-match-actions"><button className="secondary-button" onClick={searchSpotifyMatchManually}>No, buscar otra</button><button className="primary-button" onClick={() => void confirmSpotifyMatch()}>Sí, vincular</button></div></> : <><p className="spotify-match-message">{spotifyMatchMessage || 'Preparando la siguiente canción…'}</p><div className="spotify-match-actions"><button className="secondary-button" onClick={searchSpotifyMatchManually}>Buscar manualmente</button><button className="primary-button" onClick={advanceSpotifyMatch}>Saltar canción</button></div>{spotifyMatchMessage.includes('límite diario') || spotifyMatchMessage.includes('agotado su cuota') ? <button className="spotify-match-later" onClick={() => { setSpotifyMatchQueue([]); setSpotifyMatchIndex(0); setSpotifyMatchMessage('') }}>Dejar para mañana</button> : <button className="spotify-match-later" onClick={() => { setSpotifyMatchMessage(''); setSpotifyMatchCandidate(null) }}>Reintentar</button>}</>}</section></div>}
       {notice && <div className="toast"><Check size={16}/>{notice}<button onClick={() => setNotice('')} aria-label="Cerrar"><X size={15}/></button></div>}
       {importing && <div className="import-overlay"><div className="import-spinner"/><span>Preparando tu música…</span></div>}
     </div>
