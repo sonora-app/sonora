@@ -265,3 +265,33 @@
 .youtube-result small{color:#918b9f;font-size:10px}
 .youtube-result>svg{flex:none;color:#ff7777}
 @media(max-width:760px){.youtube-discovery{padding:13px}.youtube-heading h2{font-size:17px}.youtube-result{gap:9px;padding:7px 3px}.youtube-result img{width:91px}.youtube-result strong{font-size:10px}.youtube-video-frame{min-height:200px}}
+
+
+/* SONORA — YouTube selection and responsive mobile search */
+.youtube-discovery{min-width:0;overflow:hidden}
+.youtube-discovery .podcast-search{width:100%;max-width:none;min-width:0;box-sizing:border-box}
+.youtube-discovery .podcast-search input{width:0;min-width:0;font-size:16px}
+.youtube-discovery .podcast-search button{flex:none;white-space:nowrap}
+.youtube-results{min-width:0}
+.youtube-result{min-width:0;box-sizing:border-box}
+.youtube-result>span{width:0}
+.youtube-result strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
+.youtube-result small{white-space:nowrap}
+.youtube-player-panel{min-width:0}
+.youtube-video-frame{min-height:0}
+@media(max-width:600px){
+  .youtube-discovery{padding:11px;border-radius:10px}
+  .youtube-heading{gap:8px;align-items:center}
+  .youtube-heading h2{font-size:16px}
+  .youtube-heading p{font-size:10px;max-width:245px}
+  .youtube-brand{font-size:9px;padding:6px 7px}
+  .youtube-discovery .podcast-search{height:48px;gap:7px;padding:0 7px 0 10px}
+  .youtube-discovery .podcast-search>svg{width:16px;flex:none}
+  .youtube-discovery .podcast-search button{height:34px;padding:0 10px;font-size:10px}
+  .youtube-result{gap:8px;padding:7px 2px;min-height:60px}
+  .youtube-result img{width:82px}
+  .youtube-result strong{font-size:10px}
+  .youtube-result small{font-size:9px}
+  .youtube-player-panel{padding:8px;margin:12px 0}
+  .youtube-video-frame{aspect-ratio:16/9}
+}
