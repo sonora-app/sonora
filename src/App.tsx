@@ -3,7 +3,7 @@ import {
   Album, ArrowDownToLine, AudioLines, Check, ChevronDown, Compass,
   Disc3, FolderPlus, Heart, Home, ListMusic, MoreHorizontal, Music2, Pause,
   Play, Plus, Search, Settings, SkipBack, SkipForward, SlidersHorizontal,
-  Upload, Volume2, X, Repeat, Shuffle, ChevronUp, Radio,
+  Upload, Volume2, X, Repeat, Shuffle, ChevronUp, Podcast, ArrowLeft,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { formatTime, getTracks, removeTrack, saveTracks } from './library'
@@ -19,13 +19,24 @@ const navigation: NavItem[] = [
 ]
 const coverColors = ['cover-violet', 'cover-blue', 'cover-orange', 'cover-green', 'cover-pink']
 
-const radioStations = [
-  { id: 'groovesalad', name: 'Groove Salad', genre: 'Ambient · Downtempo', description: 'Ritmos suaves y electrónica relajada.', urls: ['https://ice5.somafm.com/groovesalad-128-mp3', 'https://ice4.somafm.com/groovesalad-128-mp3'], color: 'cover-violet' },
-  { id: 'indiepop', name: 'Indie Pop Rocks!', genre: 'Indie · Alternativa', description: 'Guitarras, melodías y nuevos sonidos.', urls: ['https://ice5.somafm.com/indiepop-128-mp3', 'https://ice2.somafm.com/indiepop-128-mp3'], color: 'cover-blue' },
-  { id: 'secretagent', name: 'Secret Agent', genre: 'Cine · Espionaje', description: 'Bandas sonoras y ambientes de película.', urls: ['https://ice5.somafm.com/secretagent-128-mp3', 'https://ice2.somafm.com/secretagent-128-mp3'], color: 'cover-orange' },
-  { id: 'defcon', name: 'DEF CON Radio', genre: 'Electrónica · Experimental', description: 'Sonidos electrónicos y energía digital.', urls: ['https://ice5.somafm.com/defcon-128-mp3', 'https://ice6.somafm.com/defcon-128-mp3'], color: 'cover-green' },
-  { id: 'dronezone', name: 'Drone Zone', genre: 'Ambient · Instrumental', description: 'Paisajes sonoros para concentrarte.', urls: ['https://ice5.somafm.com/dronezone-128-mp3', 'https://ice2.somafm.com/dronezone-128-mp3'], color: 'cover-pink' },
-]
+type PodcastShow = {
+  collectionId: number
+  collectionName: string
+  artistName: string
+  artworkUrl600?: string
+  artworkUrl100?: string
+  collectionViewUrl?: string
+  trackCount?: number
+}
+type PodcastEpisode = {
+  trackId: number
+  trackName: string
+  episodeUrl?: string
+  releaseDate?: string
+  trackTimeMillis?: number
+  description?: string
+  wrapperType: string
+}
 
 async function fingerprint(file: Blob): Promise<string> {
   const buffer = await file.arrayBuffer()
@@ -87,11 +98,17 @@ export default function App() {
   const [playerOpen, setPlayerOpen] = useState(false)
   const [queueOpen, setQueueOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [podcastQuery, setPodcastQuery] = useState('')
+  const [podcastResults, setPodcastResults] = useState<PodcastShow[]>([])
+  const [selectedPodcast, setSelectedPodcast] = useState<PodcastShow | null>(null)
+  const [podcastEpisodes, setPodcastEpisodes] = useState<PodcastEpisode[]>([])
+  const [podcastLoading, setPodcastLoading] = useState(false)
+  const [episodesLoading, setEpisodesLoading] = useState(false)
+  const [podcastError, setPodcastError] = useState('')
   const audioRef = useRef<HTMLAudioElement>(null)
-  const radioAudioRef = useRef<HTMLAudioElement>(null)
+  const streamAudioRef = useRef<HTMLAudioElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const objectUrl = useRef<string | null>(null)
-  const radioFallbackRef = useRef<{ urls: string[]; index: number } | null>(null)
   const audioContextRef = useRef<AudioContext | null>(null)
   const gainNodeRef = useRef<GainNode | null>(null)
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null)
@@ -128,7 +145,7 @@ export default function App() {
     } else if (audioRef.current) {
       audioRef.current.volume = nextVolume
     }
-    if (radioAudioRef.current) radioAudioRef.current.volume = nextVolume
+    if (streamAudioRef.current) streamAudioRef.current.volume = nextVolume
   }
 
   useEffect(() => {
@@ -150,46 +167,81 @@ export default function App() {
   useEffect(() => {
     if (gainNodeRef.current && audioContextRef.current) gainNodeRef.current.gain.setTargetAtTime(volume, audioContextRef.current.currentTime, 0.015)
     else if (audioRef.current) audioRef.current.volume = volume
-    if (radioAudioRef.current) radioAudioRef.current.volume = volume
+    if (streamAudioRef.current) streamAudioRef.current.volume = volume
   }, [volume])
   useEffect(() => () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current) }, [])
 
   const filtered = useMemo(() => tracks.filter(track => `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(query.toLowerCase())), [tracks, query])
-  const playRadio = (station: typeof radioStations[number]) => {
-    const audio = radioAudioRef.current
-    audioRef.current?.pause()
-    radioFallbackRef.current = { urls: station.urls, index: 0 }
-    if (audio) {
-      audio.pause()
-      audio.removeAttribute('crossorigin')
-      audio.src = station.urls[0]
-      audio.volume = volume
-      audio.load()
-      audio.play().then(() => setPlaying(true)).catch(() => {
-        setPlaying(false)
-        setNotice('No se pudo iniciar esta emisora. Comprueba la conexión e inténtalo otra vez.')
-      })
+  const searchPodcasts = async () => {
+    const term = podcastQuery.trim()
+    if (!term) return
+    setPodcastLoading(true)
+    setPodcastError('')
+    setSelectedPodcast(null)
+    setPodcastEpisodes([])
+    try {
+      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=ES&media=podcast&entity=podcast&explicit=No&limit=24`
+      const response = await fetch(url)
+      if (!response.ok) throw new Error('No se pudo consultar el catálogo.')
+      const data = await response.json() as { results?: PodcastShow[] }
+      setPodcastResults(data.results ?? [])
+      if (!(data.results?.length)) setPodcastError('No se encontraron podcasts. Prueba con otra búsqueda.')
+    } catch {
+      setPodcastError('No se pudo cargar el catálogo. Comprueba tu conexión e inténtalo de nuevo.')
+    } finally {
+      setPodcastLoading(false)
     }
+  }
+  const openPodcast = async (podcast: PodcastShow) => {
+    setSelectedPodcast(podcast)
+    setPodcastEpisodes([])
+    setEpisodesLoading(true)
+    setPodcastError('')
+    try {
+      const url = `https://itunes.apple.com/lookup?id=${podcast.collectionId}&country=ES&media=podcast&entity=podcastEpisode&limit=40`
+      const response = await fetch(url)
+      if (!response.ok) throw new Error('No se pudieron cargar los episodios.')
+      const data = await response.json() as { results?: PodcastEpisode[] }
+      const episodes = (data.results ?? []).filter(item => item.wrapperType === 'podcastEpisode' && item.episodeUrl)
+      setPodcastEpisodes(episodes)
+      if (!episodes.length) setPodcastError('Este podcast no ofrece episodios reproducibles desde SONORA.')
+    } catch {
+      setPodcastError('No se pudieron cargar los episodios. Prueba más tarde.')
+    } finally {
+      setEpisodesLoading(false)
+    }
+  }
+  const playPodcastEpisode = (episode: PodcastEpisode) => {
+    const audio = streamAudioRef.current
+    if (!audio || !episode.episodeUrl || !selectedPodcast) return
+    audioRef.current?.pause()
+    audio.pause()
+    audio.src = episode.episodeUrl
+    audio.volume = volume
+    audio.load()
+    const seconds = (episode.trackTimeMillis ?? 0) / 1000
     setCurrent({
-      id: `radio-${station.id}`,
-      title: station.name,
-      artist: station.genre,
-      album: 'Radio online',
-      duration: 0,
+      id: `podcast-${episode.trackId}`,
+      title: episode.trackName,
+      artist: selectedPodcast.collectionName,
+      album: 'Podcast',
+      duration: seconds,
       addedAt: Date.now(),
       blob: new Blob(),
       mimeType: 'audio/mpeg',
-      streamUrl: station.urls[0],
+      streamUrl: episode.episodeUrl,
     })
-    setPlaying(true)
     setProgress(0)
-    setDuration(0)
+    setDuration(seconds)
     setNotice('')
+    audio.play().then(() => setPlaying(true)).catch(() => {
+      setPlaying(false)
+      setNotice('No se pudo reproducir este episodio. Prueba otro.')
+    })
   }
   const playTrack = (track: Track) => {
-    radioFallbackRef.current = null
-    radioAudioRef.current?.pause()
-    if (radioAudioRef.current) { radioAudioRef.current.removeAttribute('src'); radioAudioRef.current.load() }
+    streamAudioRef.current?.pause()
+    if (streamAudioRef.current) { streamAudioRef.current.removeAttribute('src'); streamAudioRef.current.load() }
     prepareAudioOutput()
     if (current?.id === track.id) {
       togglePlayback()
@@ -205,7 +257,7 @@ export default function App() {
       else fileRef.current?.click()
       return
     }
-    const audio = current.streamUrl ? radioAudioRef.current : audioRef.current
+    const audio = current.streamUrl ? streamAudioRef.current : audioRef.current
     if (!audio) return
     if (audio.paused) {
       if (!current.streamUrl) prepareAudioOutput()
@@ -216,6 +268,12 @@ export default function App() {
     }
   }
   const nextTrack = (direction: number) => {
+    if (current?.streamUrl) {
+      const index = podcastEpisodes.findIndex(episode => `podcast-${episode.trackId}` === current.id)
+      const next = index + direction
+      if (next >= 0 && next < podcastEpisodes.length) playPodcastEpisode(podcastEpisodes[next])
+      return
+    }
     if (!tracks.length) return
     if (tracks.length === 1 && repeatMode === 'all' && direction > 0) {
       if (audioRef.current) {
@@ -240,9 +298,10 @@ export default function App() {
     playTrack(tracks[next])
   }
   const handleEnded = () => {
-    if (repeatMode === 'one' && audioRef.current) {
-      audioRef.current.currentTime = 0
-      audioRef.current.play().catch(() => setPlaying(false))
+    const audio = current?.streamUrl ? streamAudioRef.current : audioRef.current
+    if (repeatMode === 'one' && audio) {
+      audio.currentTime = 0
+      audio.play().catch(() => setPlaying(false))
       return
     }
     nextTrack(1)
@@ -300,7 +359,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => setSection('home')} aria-label="SONORA, inicio">
-          <span className="brand-mark"><img src="/sonora-s.svg?v=0.4.8" alt="" /></span>
+          <span className="brand-mark"><img src="/sonora-s.svg?v=0.5.0" alt="" /></span>
           <span>SONORA<span className="brand-dot">.</span></span>
         </button>
         <div className="side-label">MENÚ</div>
@@ -316,7 +375,7 @@ export default function App() {
         <button className={`nav-item ${section === 'settings' ? 'active' : ''}`} onClick={() => setSection('settings')}><Settings size={18}/><span>Ajustes</span></button>
         <div className="sidebar-bottom">
           <div className="offline-card"><span className="online-indicator"/><div><strong>Tu música, siempre</strong><small>Biblioteca guardada en este dispositivo</small></div></div>
-          <div className="profile-row"><div className="profile-avatar"><img src="/sonora-s.svg?v=0.4.8" alt="" /></div><div><strong>Tu espacio</strong><small>Biblioteca personal</small></div><MoreHorizontal size={18}/></div>
+          <div className="profile-row"><div className="profile-avatar"><img src="/sonora-s.svg?v=0.5.0" alt="" /></div><div><strong>Tu espacio</strong><small>Biblioteca personal</small></div><MoreHorizontal size={18}/></div>
         </div>
       </aside>
 
@@ -343,45 +402,51 @@ export default function App() {
 
           {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div>{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
 
-          {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.4.8</span></div></section>}
+          {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.5.0</span></div></section>}
 
           {section === 'explore' && <section className="section-block page-section">
-            <div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVOS SONIDOS</span><h1>Explorar</h1><p>Escucha emisoras online directamente desde SONORA.</p></div></div>
-            <div className="radio-intro"><div className="radio-intro-icon"><Radio size={21}/></div><div><strong>Radio en directo</strong><p>Emisoras gratuitas de SomaFM. Necesitas conexión a internet para escucharlas.</p></div><span className="radio-live-dot"/> </div>
-            <div className="radio-grid">{radioStations.map(station => <article className="radio-card" key={station.id}>
-              <div className={`radio-cover ${station.color}`}><AudioLines size={29}/><span>SONORA RADIO</span></div>
-              <div className="radio-card-info"><span className="radio-genre">{station.genre}</span><h3>{station.name}</h3><p>{station.description}</p>
-              <button className="radio-play-button" onClick={() => playRadio(station)}><Play size={15} fill="currentColor"/> Escuchar en directo</button></div>
-            </article>)}</div>
-            <p className="radio-attribution">Emisiones proporcionadas por <a href="https://somafm.com/" target="_blank" rel="noreferrer">SomaFM</a>. SONORA no aloja ni almacena estas emisiones.</p>
+            <div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVAS VOCES</span><h1>Podcasts</h1><p>Encuentra programas y reproduce sus episodios desde SONORA.</p></div></div>
+            <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchPodcasts() }}>
+              <Search size={19}/>
+              <input value={podcastQuery} onChange={event => setPodcastQuery(event.target.value)} placeholder="Busca por tema o nombre..." aria-label="Buscar podcasts"/>
+              <button type="submit" disabled={podcastLoading || !podcastQuery.trim()}>{podcastLoading ? 'Buscando…' : 'Buscar'}</button>
+            </form>
+            {selectedPodcast ? <div className="podcast-detail">
+              <button className="podcast-back" onClick={() => { setSelectedPodcast(null); setPodcastEpisodes([]); setPodcastError('') }}><ArrowLeft size={16}/> Volver a resultados</button>
+              <div className="podcast-show-heading">
+                <img src={selectedPodcast.artworkUrl600 || selectedPodcast.artworkUrl100 || ''} alt="" />
+                <div><span className="eyebrow">PODCAST</span><h2>{selectedPodcast.collectionName}</h2><p>{selectedPodcast.artistName}</p><small>{selectedPodcast.trackCount ? `${selectedPodcast.trackCount} episodios publicados` : 'Episodios disponibles'}</small></div>
+              </div>
+              <div className="podcast-episode-heading"><h3>Episodios recientes</h3><span>{podcastEpisodes.length ? `${podcastEpisodes.length} disponibles` : ''}</span></div>
+              {episodesLoading ? <div className="podcast-empty"><span className="podcast-loader"/>Cargando episodios…</div> : podcastEpisodes.length ? <div className="podcast-episode-list">{podcastEpisodes.map(episode => <article className="podcast-episode" key={episode.trackId}>
+                <div className="podcast-episode-icon"><Podcast size={19}/></div>
+                <div className="podcast-episode-info"><strong>{episode.trackName}</strong><p>{(episode.description || 'Episodio del podcast').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 170)}</p><small>{episode.releaseDate ? new Date(episode.releaseDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Fecha no disponible'}{episode.trackTimeMillis ? ` · ${formatTime(episode.trackTimeMillis / 1000)}` : ''}</small></div>
+                <button className="podcast-episode-play" onClick={() => playPodcastEpisode(episode)} aria-label={`Reproducir ${episode.trackName}`}><Play size={17} fill="currentColor"/></button>
+              </article>)}</div> : !podcastError && <div className="podcast-empty">No hay episodios para mostrar.</div>}
+              {podcastError && <p className="podcast-error">{podcastError}</p>}
+            </div> : <>
+              <div className="podcast-discovery"><div className="podcast-discovery-icon"><Podcast size={22}/></div><div><strong>Tu próximo podcast está aquí</strong><p>Busca temas que te interesen y explora los últimos episodios.</p></div></div>
+              {podcastError && <p className="podcast-error">{podcastError}</p>}
+              {podcastResults.length > 0 && <div className="podcast-grid">{podcastResults.map(podcast => <button className="podcast-card" key={podcast.collectionId} onClick={() => void openPodcast(podcast)}>
+                <img src={podcast.artworkUrl600 || podcast.artworkUrl100 || ''} alt="" loading="lazy"/>
+                <span className="podcast-card-copy"><strong>{podcast.collectionName}</strong><small>{podcast.artistName}</small><em>{podcast.trackCount ? `${podcast.trackCount} episodios` : 'Ver episodios'}</em></span>
+              </button>)}</div>}
+              {!podcastResults.length && !podcastLoading && <div className="podcast-empty-large"><Podcast size={32}/><h3>Busca algo que te interese</h3><p>Historia, tecnología, humor, ciencia, actualidad y mucho más.</p></div>}
+            </>}
           </section>}
 
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.4.8 · radio y controles móviles mejorados.</p></div><span className="version-pill">0.4.8</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.5.0 · podcasts y reproductor renovado.</p></div><span className="version-pill">0.5.0</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
       </main>
 
       <footer className="player-bar">
         <div className="now-playing"><button className="now-playing-open" onClick={() => setPlayerOpen(true)} aria-label="Abrir reproductor"><span className={`mini-cover ${current ? coverColors[Math.max(0, tracks.findIndex(t => t.id === current.id)) % coverColors.length] : 'empty-cover'}`}>{current ? <Music2 size={19}/> : <AudioLines size={19}/>}</span><span className="track-meta"><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></span><ChevronUp className="expand-player-icon" size={15}/></button>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={17} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div>
-        <div className="player-controls"><div className="control-buttons"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label={shuffle ? 'Desactivar aleatorio' : 'Activar aleatorio'} title="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={16}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={17} fill="currentColor"/></button><button className="play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={17} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label={repeatMode === 'off' ? 'Activar repetir lista' : repeatMode === 'all' ? 'Repetir una canción' : 'Desactivar repetición'} title={repeatMode === 'off' ? 'Repetir: desactivado' : repeatMode === 'all' ? 'Repetir lista' : 'Repetir una canción'} onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={16}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="timeline">{current?.streamUrl ? <span className="live-mini">EN DIRECTO</span> : <><span>{formatTime(progress)}</span><input aria-label="Progreso" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (audioRef.current) audioRef.current.currentTime = value }}/><span>{formatTime(duration)}</span></>}</div></div>
+        <div className="player-controls"><div className="control-buttons"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label={shuffle ? 'Desactivar aleatorio' : 'Activar aleatorio'} title="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={16}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={17} fill="currentColor"/></button><button className="play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={17} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label={repeatMode === 'off' ? 'Activar repetir lista' : repeatMode === 'all' ? 'Repetir una canción' : 'Desactivar repetición'} title={repeatMode === 'off' ? 'Repetir: desactivado' : repeatMode === 'all' ? 'Repetir lista' : 'Repetir una canción'} onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={16}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="timeline"><span>{formatTime(progress)}</span><input aria-label="Progreso" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); const audio = current?.streamUrl ? streamAudioRef.current : audioRef.current; if (audio) audio.currentTime = value }}/><span>{formatTime(duration)}</span></div></div>
         <div className="player-extra"><Volume2 size={18}/><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => changeVolume(Number(event.target.value))}/><button className="queue-button" aria-label="Abrir biblioteca" onClick={() => setSection('library')}><ListMusic size={19}/></button></div>
       </footer>
-      {playerOpen && <div className="full-player" role="dialog" aria-modal="true" aria-label="Reproductor de SONORA"><div className="full-player-top"><button className="full-player-close" onClick={() => setPlayerOpen(false)} aria-label="Cerrar reproductor"><X size={21}/></button><span>{current?.streamUrl ? 'RADIO EN DIRECTO' : 'REPRODUCIENDO DESDE TU BIBLIOTECA'}</span><button className="full-player-queue" onClick={() => setQueueOpen(value => !value)} aria-label="Mostrar lista"><ListMusic size={20}/></button></div><div className="full-player-content"><div className={`full-cover ${current ? coverColors[Math.max(0, tracks.findIndex(t => t.id === current.id)) % coverColors.length] : 'empty-cover'}`}>{current ? <Music2 size={68}/> : <AudioLines size={68}/>}</div><div className="full-track-info"><div><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></div>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={22} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div><div className="full-timeline">{current?.streamUrl ? <div className="live-indicator"><span/> EN DIRECTO</div> : <><input aria-label="Progreso de la canción" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (audioRef.current) audioRef.current.currentTime = value }}/><div><span>{formatTime(progress)}</span><span>{formatTime(duration)}</span></div></>}</div><div className="full-controls"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={20}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={23} fill="currentColor"/></button><button className="full-play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={27} fill="currentColor"/> : <Play size={27} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={23} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label="Cambiar repetición" onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={20}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="full-player-tools"><div className="full-volume-control"><Volume2 size={18}/><input aria-label="Volumen del reproductor" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => changeVolume(Number(event.target.value))}/><span>{Math.round(volume * 100)}%</span></div><button className={`full-list-toggle ${queueOpen ? 'active' : ''}`} onClick={() => setQueueOpen(value => !value)}><ListMusic size={17}/>{queueOpen ? 'Ocultar lista' : 'Ver lista'} <span>{tracks.length}</span></button></div><div className="full-player-bottom"><span>{shuffle ? 'Aleatorio activado' : 'Orden de biblioteca'}</span><span>{repeatMode === 'off' ? 'Sin repetición' : repeatMode === 'all' ? 'Repetir biblioteca' : 'Repetir canción'}</span></div>{queueOpen && <div className="full-queue-list"><h3>Tu lista de reproducción</h3>{tracks.length ? tracks.map((track, index) => <button key={track.id} className={`full-queue-track ${current?.id === track.id ? 'active' : ''}`} onClick={() => { playTrack(track); setQueueOpen(false) }}><span className="full-queue-index">{index + 1}</span><span className="full-queue-meta"><strong>{track.title}</strong><small>{track.artist}</small></span><Play size={15}/></button>) : <p>Añade canciones a tu biblioteca para verlas aquí.</p>}</div>}</div></div>}
+      {playerOpen && <div className="full-player" role="dialog" aria-modal="true" aria-label="Reproductor de SONORA"><div className="full-player-top"><button className="full-player-close" onClick={() => setPlayerOpen(false)} aria-label="Cerrar reproductor"><X size={21}/></button><span>{current?.streamUrl ? 'PODCAST' : 'REPRODUCIENDO DESDE TU BIBLIOTECA'}</span><button className="full-player-queue" onClick={() => setQueueOpen(value => !value)} aria-label="Mostrar lista"><ListMusic size={20}/></button></div><div className="full-player-content"><div className={`full-cover ${current ? coverColors[Math.max(0, tracks.findIndex(t => t.id === current.id)) % coverColors.length] : 'empty-cover'}`}>{current ? <Music2 size={68}/> : <AudioLines size={68}/>}</div><div className="full-track-info"><div><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></div>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={22} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div><div className="full-timeline"><input aria-label="Progreso del audio" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); const audio = current?.streamUrl ? streamAudioRef.current : audioRef.current; if (audio) audio.currentTime = value }}/><div><span>{formatTime(progress)}</span><span>{formatTime(duration)}</span></div></div><div className="full-controls"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={20}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={23} fill="currentColor"/></button><button className="full-play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={27} fill="currentColor"/> : <Play size={27} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={23} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label="Cambiar repetición" onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={20}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="full-player-tools"><div className="full-volume-control"><Volume2 size={18}/><input aria-label="Volumen del reproductor" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => changeVolume(Number(event.target.value))}/><span>{Math.round(volume * 100)}%</span></div><button className={`full-list-toggle ${queueOpen ? 'active' : ''}`} onClick={() => setQueueOpen(value => !value)}><ListMusic size={17}/>{queueOpen ? 'Ocultar lista' : 'Ver lista'} <span>{tracks.length}</span></button></div><div className="full-player-bottom"><span>{shuffle ? 'Aleatorio activado' : 'Orden de biblioteca'}</span><span>{repeatMode === 'off' ? 'Sin repetición' : repeatMode === 'all' ? 'Repetir biblioteca' : 'Repetir canción'}</span></div>{queueOpen && <div className="full-queue-list"><h3>Tu lista de reproducción</h3>{tracks.length ? tracks.map((track, index) => <button key={track.id} className={`full-queue-track ${current?.id === track.id ? 'active' : ''}`} onClick={() => { playTrack(track); setQueueOpen(false) }}><span className="full-queue-index">{index + 1}</span><span className="full-queue-meta"><strong>{track.title}</strong><small>{track.artist}</small></span><Play size={15}/></button>) : <p>Añade canciones a tu biblioteca para verlas aquí.</p>}</div>}</div></div>}
       <audio ref={audioRef} preload="none" onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { if (!current?.streamUrl) setPlaying(false) }}/>
-      <audio ref={radioAudioRef} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => {
-        const fallback = radioFallbackRef.current
-        if (fallback && fallback.index < fallback.urls.length - 1) {
-          fallback.index += 1
-          const radio = radioAudioRef.current
-          if (radio) {
-            radio.src = fallback.urls[fallback.index]
-            radio.load()
-            radio.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
-          }
-          return
-        }
-        setPlaying(false)
-        setNotice('No se pudo conectar con esta emisora. Prueba otra o inténtalo más tarde.')
-      }}/>
+      <audio ref={streamAudioRef} preload="none" onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || current?.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { setPlaying(false); setNotice('No se pudo reproducir este episodio. Prueba otro o inténtalo más tarde.') }}/>
       <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" multiple hidden onChange={event => importFiles(event.target.files)}/>
       {notice && <div className="toast"><Check size={16}/>{notice}<button onClick={() => setNotice('')} aria-label="Cerrar"><X size={15}/></button></div>}
       {importing && <div className="import-overlay"><div className="import-spinner"/><span>Preparando tu música…</span></div>}
