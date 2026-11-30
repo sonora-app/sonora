@@ -122,6 +122,7 @@ export default function App() {
   const [youtubeLoading, setYoutubeLoading] = useState(false)
   const [youtubeError, setYoutubeError] = useState('')
   const [selectedYoutube, setSelectedYoutube] = useState<YouTubeResult | null>(null)
+  const [youtubeTargetTrackId, setYoutubeTargetTrackId] = useState<string | null>(null)
   const [podcastQuery, setPodcastQuery] = useState('')
   const [podcastResults, setPodcastResults] = useState<PodcastShow[]>([])
   const [selectedPodcast, setSelectedPodcast] = useState<PodcastShow | null>(null)
@@ -131,6 +132,7 @@ export default function App() {
   const [podcastError, setPodcastError] = useState('')
   const audioRef = useRef<HTMLAudioElement>(null)
   const streamAudioRef = useRef<HTMLAudioElement>(null)
+  const youtubeFrameRef = useRef<HTMLIFrameElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const spotifyFileRef = useRef<HTMLInputElement>(null)
   const objectUrl = useRef<string | null>(null)
@@ -182,7 +184,7 @@ export default function App() {
   }, [])
   useEffect(() => {
     const audio = audioRef.current
-    if (!audio || !current || current.streamUrl) return
+    if (!audio || !current || current.streamUrl || current.youtubeVideoId) return
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
     objectUrl.current = URL.createObjectURL(current.blob)
     audio.src = objectUrl.current
@@ -264,6 +266,37 @@ export default function App() {
       setNotice('No se pudo reproducir este episodio. Prueba otro.')
     })
   }
+  const sendYoutubeCommand = (func: string, args: unknown[] = []) => {
+    const frame = youtubeFrameRef.current
+    if (!frame?.contentWindow) return
+    frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube.com')
+  }
+  const chooseYoutubeVideo = async (video: YouTubeResult) => {
+    setSelectedYoutube(video)
+    const targetId = youtubeTargetTrackId
+    if (!targetId) return
+    const original = tracks.find(track => track.id === targetId)
+    if (!original) return
+    const updated: Track = {
+      ...original, streamUrl: undefined, catalogOnly: false,
+      youtubeVideoId: video.id.videoId, youtubeTitle: video.snippet.title,
+      youtubeChannel: video.snippet.channelTitle,
+      youtubeThumbnail: video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url,
+    }
+    try {
+      await saveTracks([updated])
+      setTracks(items => items.map(track => track.id === targetId ? updated : track))
+      audioRef.current?.pause()
+      streamAudioRef.current?.pause()
+      setCurrent(updated)
+      setProgress(0); setDuration(0); setPlaying(false)
+      setSection('explore'); setExploreTab('music')
+      setNotice('Canción vinculada a YouTube y guardada en tu biblioteca.')
+      setYoutubeTargetTrackId(null)
+    } catch {
+      setNotice('No se pudo guardar la elección. Tu canción original sigue en la biblioteca.')
+    }
+  }
   const searchYouTube = async (overrideQuery?: string) => {
     const term = (overrideQuery ?? youtubeQuery).trim()
     if (!term) return
@@ -300,9 +333,14 @@ export default function App() {
     }
   }
   const searchYoutubeTrack = (track: Track) => {
+    if (track.youtubeVideoId) {
+      setCurrent(track)
+      setSelectedYoutube({ id: { videoId: track.youtubeVideoId }, snippet: { title: track.youtubeTitle || track.title, channelTitle: track.youtubeChannel || track.artist, thumbnails: track.youtubeThumbnail ? { medium: { url: track.youtubeThumbnail } } : undefined } })
+      setSection('explore'); setExploreTab('music'); setPlaying(false); return
+    }
+    setYoutubeTargetTrackId(track.id)
     const term = `${track.title} ${track.artist}`
-    setSection('explore')
-    setExploreTab('music')
+    setSection('explore'); setExploreTab('music')
     void searchYouTube(term)
   }
   const searchMusic = async () => {
@@ -338,6 +376,13 @@ export default function App() {
   }
   const playTrack = (track: Track) => {
     if (current?.id === track.id) { togglePlayback(); return }
+    if (track.youtubeVideoId) {
+      audioRef.current?.pause(); streamAudioRef.current?.pause()
+      setCurrent(track)
+      setSelectedYoutube({ id: { videoId: track.youtubeVideoId }, snippet: { title: track.youtubeTitle || track.title, channelTitle: track.youtubeChannel || track.artist, thumbnails: track.youtubeThumbnail ? { medium: { url: track.youtubeThumbnail } } : undefined } })
+      setSection('explore'); setExploreTab('music')
+      setProgress(0); setDuration(0); setPlaying(false); return
+    }
     if (track.catalogOnly && !track.streamUrl) {
       setNotice('Esta canción está en tu lista de Spotify, pero no tiene vista previa disponible. Puedes buscarla en Explorar.')
       window.setTimeout(() => setNotice(''), 3500)
@@ -370,6 +415,10 @@ export default function App() {
       else fileRef.current?.click()
       return
     }
+    if (current.youtubeVideoId) {
+      sendYoutubeCommand(playing ? 'pauseVideo' : 'playVideo')
+      setPlaying(!playing); return
+    }
     const audio = current.streamUrl ? streamAudioRef.current : audioRef.current
     if (!audio) return
     if (audio.paused) {
@@ -387,6 +436,7 @@ export default function App() {
       if (next >= 0 && next < podcastEpisodes.length) playPodcastEpisode(podcastEpisodes[next])
       return
     }
+    if (current?.youtubeVideoId) { const index = tracks.findIndex(track => track.id === current.id); const next = index + direction; if (next >= 0 && next < tracks.length) playTrack(tracks[next]); return }
     if (current?.streamUrl && current.id.startsWith('preview-')) {
       const index = musicResults.findIndex(song => `preview-${song.trackId}` === current.id)
       const next = index + direction
@@ -612,17 +662,17 @@ export default function App() {
             </div>}
             {exploreTab === 'music' && <div className="explore-content">
               <section className="youtube-discovery">
-                <div className="youtube-heading"><div><span className="eyebrow">REPRODUCCIÓN COMPLETA</span><h2>Buscar en YouTube</h2><p>Encuentra la canción y reprodúcela en el reproductor oficial de YouTube.</p></div><span className="youtube-brand">YouTube</span></div>
+                <div className="youtube-heading"><div><span className="eyebrow">REPRODUCCIÓN COMPLETA</span><h2>Buscar en YouTube</h2><p>Elige el vídeo correcto una sola vez y quedará vinculado a tu biblioteca.</p></div><span className="youtube-brand">YouTube</span></div>
                 <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchYouTube() }}>
                   <Search size={19}/><input value={youtubeQuery} onChange={event => setYoutubeQuery(event.target.value)} placeholder="Canción o artista..." aria-label="Buscar en YouTube"/>
                   <button type="submit" disabled={youtubeLoading || !youtubeQuery.trim()}>{youtubeLoading ? 'Buscando…' : 'Buscar'}</button>
                 </form>
                 {youtubeError && <p className="podcast-error">{youtubeError}</p>}
                 {selectedYoutube && <div className="youtube-player-panel">
-                  <div className="youtube-video-frame"><iframe title={selectedYoutube.snippet.title} src={`https://www.youtube.com/embed/${selectedYoutube.id.videoId}?playsinline=1&controls=1&rel=0`} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/></div>
+                  <div className="youtube-video-frame"><iframe ref={youtubeFrameRef} title={selectedYoutube.snippet.title} src={`https://www.youtube.com/embed/${selectedYoutube.id.videoId}?playsinline=1&controls=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen onLoad={() => { if (current?.youtubeVideoId) sendYoutubeCommand('addEventListener', ['onStateChange']) }}/></div>
                   <strong>{selectedYoutube.snippet.title}</strong><small>{selectedYoutube.snippet.channelTitle}</small>
                 </div>}
-                {youtubeResults.length > 0 && <div className="youtube-results">{youtubeResults.map(video => <button className={selectedYoutube?.id.videoId === video.id.videoId ? 'youtube-result active' : 'youtube-result'} key={video.id.videoId} onClick={() => setSelectedYoutube(video)}>
+                {youtubeResults.length > 0 && <div className="youtube-results">{youtubeResults.map(video => <button className={selectedYoutube?.id.videoId === video.id.videoId ? 'youtube-result active' : 'youtube-result'} key={video.id.videoId} onClick={() => void chooseYoutubeVideo(video)}>
                   <img src={video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url || ''} alt="" loading="lazy"/><span><strong>{video.snippet.title}</strong><small>{video.snippet.channelTitle}</small></span><Play size={17} fill="currentColor"/>
                 </button>)}</div>}
                 <p className="catalog-note">El vídeo se reproduce directamente desde YouTube, con sus controles y anuncios cuando correspondan. Google aplica una cuota diaria de búsquedas.</p>
@@ -638,7 +688,7 @@ export default function App() {
                 <button className="podcast-episode-play" onClick={() => playMusicPreview(song)} aria-label={`Escuchar vista previa de ${song.trackName}`}><Play size={17} fill="currentColor"/></button>
               </article>)}</div>}
               {!musicResults.length && !musicLoading && !musicError && <div className="podcast-empty-large"><Music size={32}/><h3>Encuentra tu próxima canción</h3><p>Busca por título, artista o álbum. Podrás escuchar una vista previa.</p></div>}
-              <p className="catalog-note">Catálogo de iTunes · las vistas previas suelen durar 30 segundos.</p>
+              <p className="catalog-note">Las canciones vinculadas a YouTube se reproducen con su vídeo y controles oficiales.</p>
             </div>}
             {exploreTab === 'podcasts' && <div className="explore-content">
               <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchPodcasts() }}>
@@ -670,7 +720,7 @@ export default function App() {
 
       <footer className="player-bar">
         <div className="now-playing"><button className="now-playing-open" onClick={() => setPlayerOpen(true)} aria-label="Abrir reproductor"><span className={`mini-cover ${current ? coverColors[Math.max(0, tracks.findIndex(t => t.id === current.id)) % coverColors.length] : 'empty-cover'}`}>{current ? <Music2 size={19}/> : <AudioLines size={19}/>}</span><span className="track-meta"><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></span><ChevronUp className="expand-player-icon" size={15}/></button>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={17} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div>
-        <div className="player-controls"><div className="control-buttons"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label={shuffle ? 'Desactivar aleatorio' : 'Activar aleatorio'} title="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={16}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={17} fill="currentColor"/></button><button className="play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={17} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label={repeatMode === 'off' ? 'Activar repetir lista' : repeatMode === 'all' ? 'Repetir una canción' : 'Desactivar repetición'} title={repeatMode === 'off' ? 'Repetir: desactivado' : repeatMode === 'all' ? 'Repetir lista' : 'Repetir una canción'} onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={16}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="timeline"><span>{formatTime(progress)}</span><input aria-label="Progreso" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); const audio = current?.streamUrl ? streamAudioRef.current : audioRef.current; if (audio) audio.currentTime = value }}/><span>{formatTime(duration)}</span></div></div>
+        <div className="player-controls"><div className="control-buttons"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label={shuffle ? 'Desactivar aleatorio' : 'Activar aleatorio'} title="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={16}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={17} fill="currentColor"/></button><button className="play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={17} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label={repeatMode === 'off' ? 'Activar repetir lista' : repeatMode === 'all' ? 'Repetir una canción' : 'Desactivar repetición'} title={repeatMode === 'off' ? 'Repetir: desactivado' : repeatMode === 'all' ? 'Repetir lista' : 'Repetir una canción'} onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={16}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="timeline"><span>{formatTime(progress)}</span><input aria-label="Progreso" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (current?.youtubeVideoId) sendYoutubeCommand('seekTo', [value, true]); else { const audio = current?.streamUrl ? streamAudioRef.current : audioRef.current; if (audio) audio.currentTime = value } }}/><span>{formatTime(duration)}</span></div></div>
         <div className="player-extra"><Volume2 size={18}/><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => changeVolume(Number(event.target.value))}/><button className="queue-button" aria-label="Abrir biblioteca" onClick={() => setSection('library')}><ListMusic size={19}/></button></div>
       </footer>
       {playerOpen && <div className="full-player" role="dialog" aria-modal="true" aria-label="Reproductor de SONORA"><div className="full-player-top"><button className="full-player-close" onClick={() => setPlayerOpen(false)} aria-label="Cerrar reproductor"><X size={21}/></button><span>{current?.id.startsWith('podcast-') ? 'PODCAST' : current?.id.startsWith('preview-') ? 'VISTA PREVIA' : 'REPRODUCIENDO DESDE TU BIBLIOTECA'}</span><button className="full-player-queue" onClick={() => setQueueOpen(value => !value)} aria-label="Mostrar lista"><ListMusic size={20}/></button></div><div className="full-player-content"><div className={`full-cover ${current ? coverColors[Math.max(0, tracks.findIndex(t => t.id === current.id)) % coverColors.length] : 'empty-cover'}`}>{current ? <Music2 size={68}/> : <AudioLines size={68}/>}</div><div className="full-track-info"><div><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></div>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={22} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div><div className="full-timeline"><input aria-label="Progreso del audio" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); const audio = current?.streamUrl ? streamAudioRef.current : audioRef.current; if (audio) audio.currentTime = value }}/><div><span>{formatTime(progress)}</span><span>{formatTime(duration)}</span></div></div><div className="full-controls"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={20}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={23} fill="currentColor"/></button><button className="full-play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={27} fill="currentColor"/> : <Play size={27} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={23} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label="Cambiar repetición" onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={20}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="full-player-tools"><div className="full-volume-control"><Volume2 size={18}/><input aria-label="Volumen del reproductor" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => changeVolume(Number(event.target.value))}/><span>{Math.round(volume * 100)}%</span></div><button className={`full-list-toggle ${queueOpen ? 'active' : ''}`} onClick={() => setQueueOpen(value => !value)}><ListMusic size={17}/>{queueOpen ? 'Ocultar lista' : 'Ver lista'} <span>{tracks.length}</span></button></div><div className="full-player-bottom"><span>{shuffle ? 'Aleatorio activado' : 'Orden de biblioteca'}</span><span>{repeatMode === 'off' ? 'Sin repetición' : repeatMode === 'all' ? 'Repetir biblioteca' : 'Repetir canción'}</span></div>{queueOpen && <div className="full-queue-list"><h3>Tu lista de reproducción</h3>{tracks.length ? tracks.map((track, index) => <button key={track.id} className={`full-queue-track ${current?.id === track.id ? 'active' : ''}`} onClick={() => { playTrack(track); setQueueOpen(false) }}><span className="full-queue-index">{index + 1}</span><span className="full-queue-meta"><strong>{track.title}</strong><small>{track.artist}</small></span><Play size={15}/></button>) : <p>Añade canciones a tu biblioteca para verlas aquí.</p>}</div>}</div></div>}
@@ -697,6 +747,6 @@ function TrackList({ tracks, current, playing, liked, onPlay, onLike, onDelete, 
   if (!tracks.length) return <div className="no-results">No hay resultados para esta búsqueda.</div>
   return <div className="track-table"><div className="track-table-head"><span>#</span><span>TÍTULO</span><span>ÁLBUM</span><span>FECHA AÑADIDA</span><span> </span></div>{tracks.map((track, index) => {
     const active = current?.id === track.id
-    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{track.artworkUrl ? <img src={track.artworkUrl} alt="" loading="lazy"/> : active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><div className="track-menu-wrap"><button className="delete-track" onClick={() => setOpenMenuId(openMenuId === track.id ? null : track.id)} aria-label="Más opciones" aria-expanded={openMenuId === track.id}><MoreHorizontal size={18}/></button>{openMenuId === track.id && <div className="track-menu"><button onClick={() => { onPlay(track); setOpenMenuId(null) }}>Reproducir</button>{track.catalogOnly && onYoutubeSearch && <button onClick={() => { onYoutubeSearch(track); setOpenMenuId(null) }}>Buscar en YouTube</button>}<button onClick={() => { onLike(track.id); setOpenMenuId(null) }}>{liked.includes(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'}</button><button className="danger-action" onClick={() => { onDelete(track); setOpenMenuId(null) }}>Eliminar de biblioteca</button></div>}</div></span></div>
+    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{track.artworkUrl ? <img src={track.artworkUrl} alt="" loading="lazy"/> : active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><div className="track-menu-wrap"><button className="delete-track" onClick={() => setOpenMenuId(openMenuId === track.id ? null : track.id)} aria-label="Más opciones" aria-expanded={openMenuId === track.id}><MoreHorizontal size={18}/></button>{openMenuId === track.id && <div className="track-menu"><button onClick={() => { onPlay(track); setOpenMenuId(null) }}>Reproducir</button>{(track.catalogOnly || track.youtubeVideoId) && onYoutubeSearch && <button onClick={() => { onYoutubeSearch(track); setOpenMenuId(null) }}>{track.youtubeVideoId ? 'Ver vídeo de YouTube' : 'Buscar en YouTube'}</button>}<button onClick={() => { onLike(track.id); setOpenMenuId(null) }}>{liked.includes(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'}</button><button className="danger-action" onClick={() => { onDelete(track); setOpenMenuId(null) }}>Eliminar de biblioteca</button></div>}</div></span></div>
   })}</div>
 }
