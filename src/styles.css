@@ -85,3 +85,5 @@
   .control-buttons .play-button{width:36px;height:36px}
 }
 @media(prefers-reduced-motion:reduce){.hero-disc{animation:none}*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+@media(max-width:760px){.sidebar{height:calc(64px + env(safe-area-inset-bottom));padding-bottom:calc(5px + env(safe-area-inset-bottom))}}
