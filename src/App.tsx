@@ -3,7 +3,7 @@ import {
   Album, ArrowDownToLine, AudioLines, Check, ChevronDown, Compass,
   Disc3, FolderPlus, Heart, Home, ListMusic, MoreHorizontal, Music2, Pause,
   Play, Plus, Search, Settings, SkipBack, SkipForward, SlidersHorizontal,
-  Upload, Volume2, X,
+  Upload, Volume2, X, Repeat, Shuffle,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { formatTime, getTracks, removeTrack, saveTracks } from './library'
@@ -18,6 +18,11 @@ const navigation: NavItem[] = [
   { id: 'explore', label: 'Explorar', icon: Compass },
 ]
 const coverColors = ['cover-violet', 'cover-blue', 'cover-orange', 'cover-green', 'cover-pink']
+
+async function fingerprint(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
 
 function readMetadata(file: File): Promise<{ title: string; artist: string; album: string; duration: number }> {
   return new Promise(resolve => {
@@ -50,6 +55,8 @@ export default function App() {
   const [liked, setLiked] = useState<string[]>([])
   const [notice, setNotice] = useState('')
   const [importing, setImporting] = useState(false)
+  const [shuffle, setShuffle] = useState(false)
+  const [repeatMode, setRepeatMode] = useState<'off' | 'all' | 'one'>('off')
   const audioRef = useRef<HTMLAudioElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const objectUrl = useRef<string | null>(null)
@@ -91,28 +98,59 @@ export default function App() {
   const nextTrack = (direction: number) => {
     if (!tracks.length) return
     const index = tracks.findIndex(track => track.id === current?.id)
+    if (direction > 0 && shuffle && tracks.length > 1) {
+      let next = index
+      while (next === index) next = Math.floor(Math.random() * tracks.length)
+      playTrack(tracks[next])
+      return
+    }
+    if (direction > 0 && repeatMode !== 'all' && index === tracks.length - 1) {
+      setPlaying(false)
+      if (audioRef.current) audioRef.current.currentTime = 0
+      return
+    }
     const next = (index + direction + tracks.length) % tracks.length
     playTrack(tracks[next])
+  }
+  const handleEnded = () => {
+    if (repeatMode === 'one' && audioRef.current) {
+      audioRef.current.currentTime = 0
+      audioRef.current.play().catch(() => setPlaying(false))
+      return
+    }
+    nextTrack(1)
   }
   const importFiles = async (files: FileList | null) => {
     if (!files?.length) return
     setImporting(true)
     const accepted = Array.from(files).filter(file => file.type.startsWith('audio/') || /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i.test(file.name))
-    const additions: Track[] = []
-    for (const file of accepted) {
-      const metadata = await readMetadata(file)
-      additions.push({ id: crypto.randomUUID(), ...metadata, addedAt: Date.now(), blob: file, mimeType: file.type || 'audio/mpeg' })
+    const knownHashes = new Set<string>()
+    for (const track of tracks) {
+      const hash = track.hash || await fingerprint(track.blob)
+      knownHashes.add(hash)
+      if (!track.hash) track.hash = hash
     }
-    if (additions.length) {
+    const additions: Track[] = []
+    let duplicates = 0
+    for (const file of accepted) {
+      const hash = await fingerprint(file)
+      if (knownHashes.has(hash)) { duplicates++; continue }
+      knownHashes.add(hash)
+      const metadata = await readMetadata(file)
+      additions.push({ id: crypto.randomUUID(), ...metadata, addedAt: Date.now(), blob: file, mimeType: file.type || 'audio/mpeg', hash })
+    }
+    try {
+      if (additions.length) await saveTracks(additions)
+      if (tracks.some(track => track.hash)) await saveTracks(tracks)
       const updated = [...additions, ...tracks]
-      try {
-        await saveTracks(additions)
-        setTracks(updated)
-        setNotice(`${additions.length} ${additions.length === 1 ? 'canción añadida' : 'canciones añadidas'} a tu biblioteca`)
-      } catch {
-        setNotice('No se pudo guardar. Puede que el almacenamiento del navegador esté lleno.')
-      }
-    } else setNotice('No se encontraron archivos de audio compatibles.')
+      setTracks(updated)
+      if (!accepted.length) setNotice('No se encontraron archivos de audio compatibles.')
+      else if (additions.length && duplicates) setNotice(`${additions.length} añadidas · ${duplicates} duplicadas omitidas`)
+      else if (additions.length) setNotice(`${additions.length} ${additions.length === 1 ? 'canción añadida' : 'canciones añadidas'} a tu biblioteca`)
+      else setNotice('Esa música ya está en tu biblioteca. No se añadieron duplicados.')
+    } catch {
+      setNotice('No se pudo guardar. Puede que el almacenamiento del navegador esté lleno.')
+    }
     setImporting(false)
     if (fileRef.current) fileRef.current.value = ''
     window.setTimeout(() => setNotice(''), 3500)
@@ -180,10 +218,10 @@ export default function App() {
 
       <footer className="player-bar">
         <div className="now-playing">{current ? <div className={`mini-cover ${coverColors[tracks.findIndex(t => t.id === current.id) % coverColors.length]}`}><Music2 size={19}/></div> : <div className="mini-cover empty-cover"><AudioLines size={19}/></div>}<div className="track-meta"><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></div>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={17} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div>
-        <div className="player-controls"><div className="control-buttons"><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={17} fill="currentColor"/></button><button className="play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={17} fill="currentColor"/></button></div><div className="timeline"><span>{formatTime(progress)}</span><input aria-label="Progreso" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (audioRef.current) audioRef.current.currentTime = value }}/><span>{formatTime(duration)}</span></div></div>
+        <div className="player-controls"><div className="control-buttons"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label={shuffle ? 'Desactivar aleatorio' : 'Activar aleatorio'} title="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={16}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={17} fill="currentColor"/></button><button className="play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={17} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label={repeatMode === 'off' ? 'Activar repetir lista' : repeatMode === 'all' ? 'Repetir una canción' : 'Desactivar repetición'} title={repeatMode === 'off' ? 'Repetir: desactivado' : repeatMode === 'all' ? 'Repetir lista' : 'Repetir una canción'} onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={16}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="timeline"><span>{formatTime(progress)}</span><input aria-label="Progreso" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (audioRef.current) audioRef.current.currentTime = value }}/><span>{formatTime(duration)}</span></div></div>
         <div className="player-extra"><Volume2 size={18}/><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => setVolume(Number(event.target.value))}/><button className="queue-button" aria-label="Abrir biblioteca" onClick={() => setSection('library')}><ListMusic size={19}/></button></div>
       </footer>
-      <audio ref={audioRef} onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onEnded={() => nextTrack(1)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}/>
+      <audio ref={audioRef} onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}/>
       <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" multiple hidden onChange={event => importFiles(event.target.files)}/>
       {notice && <div className="toast"><Check size={16}/>{notice}<button onClick={() => setNotice('')} aria-label="Cerrar"><X size={15}/></button></div>}
       {importing && <div className="import-overlay"><div className="import-spinner"/><span>Preparando tu música…</span></div>}
@@ -199,9 +237,10 @@ function TrackList({ tracks, current, playing, liked, onPlay, onLike, onDelete }
   tracks: Track[]; current: Track | null; playing: boolean; liked: string[]
   onPlay: (track: Track) => void; onLike: (id: string) => void; onDelete: (track: Track) => void
 }) {
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   if (!tracks.length) return <div className="no-results">No hay resultados para esta búsqueda.</div>
   return <div className="track-table"><div className="track-table-head"><span>#</span><span>TÍTULO</span><span>ÁLBUM</span><span>FECHA AÑADIDA</span><span> </span></div>{tracks.map((track, index) => {
     const active = current?.id === track.id
-    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><button className="delete-track" onClick={() => onDelete(track)} aria-label="Eliminar canción"><MoreHorizontal size={18}/></button></span></div>
+    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><div className="track-menu-wrap"><button className="delete-track" onClick={() => setOpenMenuId(openMenuId === track.id ? null : track.id)} aria-label="Más opciones" aria-expanded={openMenuId === track.id}><MoreHorizontal size={18}/></button>{openMenuId === track.id && <div className="track-menu"><button onClick={() => { onPlay(track); setOpenMenuId(null) }}>Reproducir</button><button onClick={() => { onLike(track.id); setOpenMenuId(null) }}>{liked.includes(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'}</button><button className="danger-action" onClick={() => { onDelete(track); setOpenMenuId(null) }}>Eliminar de biblioteca</button></div>}</div></span></div>
   })}</div>
 }
