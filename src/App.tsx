@@ -153,7 +153,7 @@ export default function App() {
     if (audio) {
       audio.pause()
       audio.src = station.urls[0]
-      audio.volume = gainNodeRef.current ? 1 : volume
+      audio.volume = volume
       audio.load()
       audio.play().then(() => setPlaying(true)).catch(() => {
         setPlaying(false)
@@ -339,7 +339,7 @@ export default function App() {
             <p className="radio-attribution">Emisiones proporcionadas por <a href="https://somafm.com/" target="_blank" rel="noreferrer">SomaFM</a>. SONORA no aloja ni almacena estas emisiones.</p>
           </section>}
 
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.4.4 · radio y controles móviles mejorados.</p></div><span className="version-pill">0.4.4</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.4.5 · radio y controles móviles mejorados.</p></div><span className="version-pill">0.4.5</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
       </main>
 
