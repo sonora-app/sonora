@@ -131,7 +131,13 @@ export default function App() {
     if (radioAudioRef.current) radioAudioRef.current.volume = nextVolume
   }
 
-  useEffect(() => { getTracks().then(setTracks).catch(() => setNotice('No se pudo abrir la biblioteca local.')) }, [])
+  useEffect(() => {
+    getTracks().then(setTracks).catch(() => setNotice('No se pudo abrir la biblioteca local.'))
+    // Ask browsers that support it to protect the local music database from automatic eviction.
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+      void navigator.storage.persist().catch(() => false)
+    }
+  }, [])
   useEffect(() => {
     const audio = audioRef.current
     if (!audio || !current || current.streamUrl) return
