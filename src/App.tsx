@@ -476,56 +476,48 @@ export default function App() {
                 <button className="discovery-shortcut" onClick={() => setExploreTab('podcasts')}><span className="discovery-shortcut-icon"><Podcast size={20}/></span><span><strong>Explorar podcasts</strong><small>Encuentra nuevas voces y episodios</small></span><span className="discovery-chevron">›</span></button>
               </div>
               <div className="apple-music-panel">
-                <div><span className="eyebrow">INTEGRACIÓN MUSICAL</span><h3>Apple Music en SONORA</h3><p>Estamos preparando la conexión para que puedas explorar el catálogo y reproducir canciones completas con tu cuenta.</p></div>
+                <div><span className="eyebrow">INTEGRACIÓN MUSICAL</span><h3>Apple Music en SONORA</h3><p>Estamos preparando la conexión para explorar el catálogo y reproducir canciones completas con una cuenta autorizada.</p></div>
                 <span className="apple-music-status">Próximamente</span>
               </div>
               <p className="catalog-note">Las recomendaciones personalizadas se irán formando a partir de tus escuchas y favoritos. Tu biblioteca local seguirá guardada en este dispositivo.</p>
             </div>}
-            {exploreTab === 'music' && <section className="section-block page-section">
-            <div className="page-title-row"><div><span className="eyebrow">DESCUBRE MÚSICA</span><h1>Explorar</h1><p>Busca canciones, artistas y álbumes.</p></div></div>
-            <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchMusic() }}>
-              <Search size={19}/><input value={musicQuery} onChange={event => setMusicQuery(event.target.value)} placeholder="¿Qué quieres escuchar?" aria-label="Buscar canciones"/>
-              <button type="submit" disabled={musicLoading || !musicQuery.trim()}>{musicLoading ? 'Buscando…' : 'Buscar'}</button>
-            </form>
-            {musicError && <p className="podcast-error">{musicError}</p>}
-            {musicResults.length > 0 && <div className="music-results">{musicResults.map(song => <article className="music-result" key={song.trackId}>
-              <img src={song.artworkUrl100 || song.artworkUrl60 || ''} alt="" loading="lazy"/>
-              <div className="music-result-copy"><strong>{song.trackName}</strong><small>{song.artistName}</small><em>{song.collectionName || 'Sencillo'} · Vista previa</em></div>
-              <button className="podcast-episode-play" onClick={() => playMusicPreview(song)} aria-label={`Escuchar vista previa de ${song.trackName}`}><Play size={17} fill="currentColor"/></button>
-            </article>)}</div>}
-            {!musicResults.length && !musicLoading && !musicError && <div className="podcast-empty-large"><Music size={32}/><h3>Encuentra tu próxima canción</h3><p>Busca por título, artista o álbum. Podrás escuchar una vista previa.</p></div>}
-            <p className="catalog-note">Catálogo de iTunes · las vistas previas suelen durar 30 segundos; SONORA no ofrece canciones completas de este catálogo.</p>
-          </section>}}
-            {exploreTab === 'podcasts' && {<section className="section-block page-section">
-            <div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVAS VOCES</span><h1>Podcasts</h1><p>Encuentra programas y reproduce sus episodios desde SONORA.</p></div></div>
-            <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchPodcasts() }}>
-              <Search size={19}/>
-              <input value={podcastQuery} onChange={event => setPodcastQuery(event.target.value)} placeholder="Busca por tema o nombre..." aria-label="Buscar podcasts"/>
-              <button type="submit" disabled={podcastLoading || !podcastQuery.trim()}>{podcastLoading ? 'Buscando…' : 'Buscar'}</button>
-            </form>
-            {selectedPodcast ? <div className="podcast-detail">
-              <button className="podcast-back" onClick={() => { setSelectedPodcast(null); setPodcastEpisodes([]); setPodcastError('') }}><ArrowLeft size={16}/> Volver a resultados</button>
-              <div className="podcast-show-heading">
-                <img src={selectedPodcast.artworkUrl600 || selectedPodcast.artworkUrl100 || ''} alt="" />
-                <div><span className="eyebrow">PODCAST</span><h2>{selectedPodcast.collectionName}</h2><p>{selectedPodcast.artistName}</p><small>{selectedPodcast.trackCount ? `${selectedPodcast.trackCount} episodios publicados` : 'Episodios disponibles'}</small></div>
-              </div>
-              <div className="podcast-episode-heading"><h3>Episodios recientes</h3><span>{podcastEpisodes.length ? `${podcastEpisodes.length} disponibles` : ''}</span></div>
-              {episodesLoading ? <div className="podcast-empty"><span className="podcast-loader"/>Cargando episodios…</div> : podcastEpisodes.length ? <div className="podcast-episode-list">{podcastEpisodes.map(episode => <article className="podcast-episode" key={episode.trackId}>
-                <div className="podcast-episode-icon"><Podcast size={19}/></div>
-                <div className="podcast-episode-info"><strong>{episode.trackName}</strong><p>{(episode.description || 'Episodio del podcast').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 170)}</p><small>{episode.releaseDate ? new Date(episode.releaseDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Fecha no disponible'}{episode.trackTimeMillis ? ` · ${formatTime(episode.trackTimeMillis / 1000)}` : ''}</small></div>
-                <button className="podcast-episode-play" onClick={() => playPodcastEpisode(episode)} aria-label={`Reproducir ${episode.trackName}`}><Play size={17} fill="currentColor"/></button>
-              </article>)}</div> : !podcastError && <div className="podcast-empty">No hay episodios para mostrar.</div>}
-              {podcastError && <p className="podcast-error">{podcastError}</p>}
-            </div> : <>
-              <div className="podcast-discovery"><div className="podcast-discovery-icon"><Podcast size={22}/></div><div><strong>Tu próximo podcast está aquí</strong><p>Busca temas que te interesen y explora los últimos episodios.</p></div></div>
-              {podcastError && <p className="podcast-error">{podcastError}</p>}
-              {podcastResults.length > 0 && <div className="podcast-grid">{podcastResults.map(podcast => <button className="podcast-card" key={podcast.collectionId} onClick={() => void openPodcast(podcast)}>
-                <img src={podcast.artworkUrl600 || podcast.artworkUrl100 || ''} alt="" loading="lazy"/>
-                <span className="podcast-card-copy"><strong>{podcast.collectionName}</strong><small>{podcast.artistName}</small><em>{podcast.trackCount ? `${podcast.trackCount} episodios` : 'Ver episodios'}</em></span>
-              </button>)}</div>}
-              {!podcastResults.length && !podcastLoading && <div className="podcast-empty-large"><Podcast size={32}/><h3>Busca algo que te interese</h3><p>Historia, tecnología, humor, ciencia, actualidad y mucho más.</p></div>}
-            </>}
-          </section>}}
+            {exploreTab === 'music' && <div className="explore-content">
+              <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchMusic() }}>
+                <Search size={19}/><input value={musicQuery} onChange={event => setMusicQuery(event.target.value)} placeholder="¿Qué quieres escuchar?" aria-label="Buscar canciones"/>
+                <button type="submit" disabled={musicLoading || !musicQuery.trim()}>{musicLoading ? 'Buscando…' : 'Buscar'}</button>
+              </form>
+              {musicError && <p className="podcast-error">{musicError}</p>}
+              {musicResults.length > 0 && <div className="music-results">{musicResults.map(song => <article className="music-result" key={song.trackId}>
+                <img src={song.artworkUrl100 || song.artworkUrl60 || ''} alt="" loading="lazy"/>
+                <div className="music-result-copy"><strong>{song.trackName}</strong><small>{song.artistName}</small><em>{song.collectionName || 'Sencillo'} · Vista previa</em></div>
+                <button className="podcast-episode-play" onClick={() => playMusicPreview(song)} aria-label={`Escuchar vista previa de ${song.trackName}`}><Play size={17} fill="currentColor"/></button>
+              </article>)}</div>}
+              {!musicResults.length && !musicLoading && !musicError && <div className="podcast-empty-large"><Music size={32}/><h3>Encuentra tu próxima canción</h3><p>Busca por título, artista o álbum. Podrás escuchar una vista previa.</p></div>}
+              <p className="catalog-note">Catálogo de iTunes · las vistas previas suelen durar 30 segundos.</p>
+            </div>}
+            {exploreTab === 'podcasts' && <div className="explore-content">
+              <form className="podcast-search" onSubmit={event => { event.preventDefault(); void searchPodcasts() }}>
+                <Search size={19}/><input value={podcastQuery} onChange={event => setPodcastQuery(event.target.value)} placeholder="Busca por tema o nombre..." aria-label="Buscar podcasts"/>
+                <button type="submit" disabled={podcastLoading || !podcastQuery.trim()}>{podcastLoading ? 'Buscando…' : 'Buscar'}</button>
+              </form>
+              {selectedPodcast ? <div className="podcast-detail">
+                <button className="podcast-back" onClick={() => { setSelectedPodcast(null); setPodcastEpisodes([]); setPodcastError('') }}><ArrowLeft size={16}/> Volver a resultados</button>
+                <div className="podcast-show-heading"><img src={selectedPodcast.artworkUrl600 || selectedPodcast.artworkUrl100 || ''} alt=""/><div><span className="eyebrow">PODCAST</span><h2>{selectedPodcast.collectionName}</h2><p>{selectedPodcast.artistName}</p><small>{selectedPodcast.trackCount ? `${selectedPodcast.trackCount} episodios publicados` : 'Episodios disponibles'}</small></div></div>
+                <div className="podcast-episode-heading"><h3>Episodios recientes</h3><span>{podcastEpisodes.length ? `${podcastEpisodes.length} disponibles` : ''}</span></div>
+                {episodesLoading ? <div className="podcast-empty"><span className="podcast-loader"/>Cargando episodios…</div> : podcastEpisodes.length ? <div className="podcast-episode-list">{podcastEpisodes.map(episode => <article className="podcast-episode" key={episode.trackId}>
+                  <div className="podcast-episode-icon"><Podcast size={19}/></div><div className="podcast-episode-info"><strong>{episode.trackName}</strong><p>{(episode.description || 'Episodio del podcast').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 170)}</p><small>{episode.releaseDate ? new Date(episode.releaseDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Fecha no disponible'}{episode.trackTimeMillis ? ` · ${formatTime(episode.trackTimeMillis / 1000)}` : ''}</small></div>
+                  <button className="podcast-episode-play" onClick={() => playPodcastEpisode(episode)} aria-label={`Reproducir ${episode.trackName}`}><Play size={17} fill="currentColor"/></button>
+                </article>)}</div> : !podcastError && <div className="podcast-empty">No hay episodios para mostrar.</div>}
+                {podcastError && <p className="podcast-error">{podcastError}</p>}
+              </div> : <>
+                <div className="podcast-discovery"><div className="podcast-discovery-icon"><Podcast size={22}/></div><div><strong>Tu próximo podcast está aquí</strong><p>Busca temas que te interesen y explora los últimos episodios.</p></div></div>
+                {podcastError && <p className="podcast-error">{podcastError}</p>}
+                {podcastResults.length > 0 && <div className="podcast-grid">{podcastResults.map(podcast => <button className="podcast-card" key={podcast.collectionId} onClick={() => void openPodcast(podcast)}>
+                  <img src={podcast.artworkUrl600 || podcast.artworkUrl100 || ''} alt="" loading="lazy"/><span className="podcast-card-copy"><strong>{podcast.collectionName}</strong><small>{podcast.artistName}</small><em>{podcast.trackCount ? `${podcast.trackCount} episodios` : 'Ver episodios'}</em></span>
+                </button>)}</div>}
+                {!podcastResults.length && !podcastLoading && <div className="podcast-empty-large"><Podcast size={32}/><h3>Busca algo que te interese</h3><p>Historia, tecnología, humor, ciencia, actualidad y mucho más.</p></div>}
+              </>}
+            </div>}
           </section>}
           {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.6.0 · búsqueda musical y podcasts.</p></div><span className="version-pill">0.6.0</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
