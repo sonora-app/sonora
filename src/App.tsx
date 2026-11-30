@@ -435,7 +435,7 @@ export default function App() {
         cells.push(value)
         return cells
       }
-      const lines = text.replace(/^\\uFEFF/, '').split(/\\r?\\n/).filter(line => line.trim())
+      const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim())
       if (lines.length < 2) throw new Error('CSV vacío')
       const headers = parseRow(lines[0])
       const column = (name: string) => headers.indexOf(name)
