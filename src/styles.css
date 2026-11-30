@@ -515,3 +515,68 @@
 .youtube-floating-frame[style*="left"] .youtube-drag-handle{
   position:relative;z-index:2;display:flex!important;cursor:grab;touch-action:none;
 }
+
+
+/* SONORA 0.8.11 — distinct compact cover and large video layouts */
+.youtube-video-open{
+  position:fixed!important;inset:0!important;z-index:65!important;
+  display:flex!important;flex-direction:column!important;
+  padding:0!important;background:transparent!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  overflow:visible!important;pointer-events:none!important;
+}
+.youtube-video-open .full-player-top{
+  position:fixed;top:14px;left:16px;right:16px;z-index:82;
+  display:flex;pointer-events:auto;
+}
+.youtube-video-open .full-player-content{
+  position:fixed!important;left:50%!important;right:auto!important;
+  bottom:16px!important;top:auto!important;transform:translateX(-50%)!important;
+  width:min(620px,calc(100vw - 28px))!important;max-height:38vh;
+  overflow-y:auto;margin:0!important;padding:15px 18px!important;
+  border:1px solid #ffffff20;border-radius:16px;
+  background:#101019ed!important;backdrop-filter:blur(16px);
+  box-shadow:0 16px 55px #0009;z-index:82;
+  pointer-events:auto!important;
+}
+.youtube-video-open .youtube-mode-switch{margin:0 0 10px}
+.youtube-video-open .full-track-info{margin:0 0 8px}
+.youtube-video-open .full-timeline{margin-top:8px}
+.youtube-video-open .full-controls{margin-top:9px}
+.youtube-video-open .full-player-tools{margin-top:9px}
+.youtube-video-open .full-player-bottom{display:none}
+.youtube-floating-frame.expanded{
+  position:fixed!important;z-index:75!important;
+  left:50%!important;top:42%!important;right:auto!important;bottom:auto!important;
+  width:min(760px,calc(100vw - 36px))!important;
+  height:auto!important;min-width:0!important;min-height:0!important;
+  aspect-ratio:auto!important;transform:translate(-50%,-50%)!important;
+  margin:0!important;padding:0!important;overflow:hidden;
+  display:flex;flex-direction:column;
+}
+.youtube-floating-frame.expanded .youtube-drag-handle{
+  display:flex!important;flex:none;height:29px;min-height:29px;
+}
+.youtube-floating-frame.expanded .youtube-api-mount{
+  position:relative!important;inset:auto!important;
+  width:100%!important;height:auto!important;min-height:0!important;
+  aspect-ratio:16/9;
+}
+.youtube-floating-frame.expanded .youtube-api-mount iframe{
+  position:absolute!important;inset:0!important;
+  width:100%!important;height:100%!important;min-height:0!important;
+}
+.youtube-floating-frame:not(.expanded){
+  width:200px!important;height:229px!important;min-width:200px!important;min-height:229px!important;
+}
+.youtube-floating-frame:not(.expanded) .youtube-api-mount,
+.youtube-floating-frame:not(.expanded) .youtube-api-mount iframe{
+  width:200px!important;height:200px!important;min-width:200px!important;min-height:200px!important;
+}
+.youtube-floating-frame:not(.expanded) .youtube-drag-handle{
+  display:flex!important;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+@media(max-width:600px){
+  .youtube-floating-frame.expanded{top:39%!important;width:calc(100vw - 24px)!important}
+  .youtube-video-open .full-player-content{bottom:calc(10px + env(safe-area-inset-bottom))!important;width:calc(100vw - 20px)!important;max-height:42vh}
+}
