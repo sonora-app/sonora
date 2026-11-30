@@ -123,6 +123,7 @@ export default function App() {
   const audioRef = useRef<HTMLAudioElement>(null)
   const streamAudioRef = useRef<HTMLAudioElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const spotifyFileRef = useRef<HTMLInputElement>(null)
   const objectUrl = useRef<string | null>(null)
   const audioContextRef = useRef<AudioContext | null>(null)
   const gainNodeRef = useRef<GainNode | null>(null)
@@ -286,13 +287,29 @@ export default function App() {
     audio.play().then(() => setPlaying(true)).catch(() => { setPlaying(false); setNotice('No se pudo reproducir esta vista previa.') })
   }
   const playTrack = (track: Track) => {
+    if (current?.id === track.id) { togglePlayback(); return }
+    if (track.catalogOnly && !track.streamUrl) {
+      setNotice('Esta canción está en tu lista de Spotify, pero no tiene vista previa disponible. Puedes buscarla en Explorar.')
+      window.setTimeout(() => setNotice(''), 3500)
+      return
+    }
+    audioRef.current?.pause()
+    if (track.streamUrl) {
+      const audio = streamAudioRef.current
+      if (!audio) return
+      audio.pause()
+      audio.removeAttribute('crossorigin')
+      audio.src = track.streamUrl
+      audio.volume = volume
+      setCurrent(track)
+      setProgress(0)
+      setDuration(track.duration || 30)
+      audio.play().then(() => setPlaying(true)).catch(() => { setPlaying(false); setNotice('No se pudo reproducir la vista previa.') })
+      return
+    }
     streamAudioRef.current?.pause()
     if (streamAudioRef.current) { streamAudioRef.current.removeAttribute('src'); streamAudioRef.current.load() }
     prepareAudioOutput()
-    if (current?.id === track.id) {
-      togglePlayback()
-      return
-    }
     setCurrent(track)
     setPlaying(true)
     setProgress(0)
@@ -400,6 +417,68 @@ export default function App() {
       window.setTimeout(() => setNotice(''), 3500)
     }
   }
+  const importSpotifyCsv = async (file: File | null) => {
+    if (!file) return
+    setImporting(true)
+    try {
+      const text = await file.text()
+      const parseRow = (line: string) => {
+        const cells: string[] = []
+        let value = '', quoted = false
+        for (let i = 0; i < line.length; i++) {
+          const char = line[i]
+          if (char === '"' && quoted && line[i + 1] === '"') { value += '"'; i++ }
+          else if (char === '"') quoted = !quoted
+          else if (char === ',' && !quoted) { cells.push(value); value = '' }
+          else value += char
+        }
+        cells.push(value)
+        return cells
+      }
+      const lines = text.replace(/^\\uFEFF/, '').split(/\\r?\\n/).filter(line => line.trim())
+      if (lines.length < 2) throw new Error('CSV vacío')
+      const headers = parseRow(lines[0])
+      const column = (name: string) => headers.indexOf(name)
+      const get = (cells: string[], name: string) => { const i = column(name); return i >= 0 ? (cells[i] || '').trim() : '' }
+      const existing = new Set(tracks.map(track => track.id))
+      const additions: Track[] = []
+      let duplicates = 0
+      for (const line of lines.slice(1)) {
+        const cells = parseRow(line)
+        const uri = get(cells, 'URI de la canción')
+        const title = get(cells, 'Nombre de la canción')
+        if (!uri || !title) continue
+        const id = `spotify-${uri.split(':').pop()}`
+        if (existing.has(id)) { duplicates++; continue }
+        existing.add(id)
+        const artist = get(cells, 'Nombre(s) del artista') || 'Artista desconocido'
+        const album = get(cells, 'Nombre del álbum') || 'Spotify'
+        const duration = Number(get(cells, 'Duración de la canción (ms)')) / 1000
+        const addedAt = Date.parse(get(cells, 'Añadido en')) || Date.now()
+        const preview = get(cells, 'URL de vista previa de la canción')
+        additions.push({
+          id, title, artist, album, duration: Number.isFinite(duration) ? duration : 0,
+          addedAt, blob: new Blob(), mimeType: 'audio/mpeg',
+          ...(preview ? { streamUrl: preview } : {}),
+          ...(get(cells, 'URL de la imagen del álbum') ? { artworkUrl: get(cells, 'URL de la imagen del álbum') } : {}),
+          catalogOnly: true,
+        })
+      }
+      if (!additions.length) {
+        setNotice(duplicates ? 'Estas canciones ya estaban importadas.' : 'No se encontraron canciones válidas en el CSV.')
+      } else {
+        await saveTracks(additions)
+        setTracks(currentTracks => [...additions, ...currentTracks])
+        setNotice(`${additions.length} canciones importadas${duplicates ? ` · ${duplicates} duplicadas omitidas` : ''}. Las que tienen vista previa se pueden escuchar.`)
+      }
+    } catch {
+      setNotice('No se pudo leer el CSV. Usa el archivo CSV original exportado desde Spotify.')
+    } finally {
+      setImporting(false)
+      if (spotifyFileRef.current) spotifyFileRef.current.value = ''
+      window.setTimeout(() => setNotice(''), 5000)
+    }
+  }
   const deleteTrack = async (track: Track) => {
     await removeTrack(track.id)
     setTracks(items => items.filter(item => item.id !== track.id))
@@ -453,7 +532,7 @@ export default function App() {
             <section className="bottom-note"><div className="note-icon"><ArrowDownToLine size={18}/></div><div><strong>Tu música también puede estar sin conexión.</strong><p>Los archivos que importes se guardan en este dispositivo, no se suben a ningún servidor.</p></div><span className="note-tag">PRIVADO</span></section>
           </>}
 
-          {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div>{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
+          {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><div className="library-import-actions"><button className="secondary-button" onClick={() => spotifyFileRef.current?.click()}><Upload size={16}/> Importar Spotify</button><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div></div>{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
 
           {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.5.0</span></div></section>}
 
@@ -532,6 +611,7 @@ export default function App() {
       <audio ref={audioRef} preload="none" onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { if (!current?.streamUrl) setPlaying(false) }}/>
       <audio ref={streamAudioRef} preload="none" onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || current?.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { setPlaying(false); setNotice('No se pudo reproducir este episodio. Prueba otro o inténtalo más tarde.') }}/>
       <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" multiple hidden onChange={event => importFiles(event.target.files)}/>
+      <input ref={spotifyFileRef} type="file" accept=".csv,text/csv" hidden onChange={event => importSpotifyCsv(event.target.files?.[0] ?? null)}/>
       {notice && <div className="toast"><Check size={16}/>{notice}<button onClick={() => setNotice('')} aria-label="Cerrar"><X size={15}/></button></div>}
       {importing && <div className="import-overlay"><div className="import-spinner"/><span>Preparando tu música…</span></div>}
     </div>
@@ -550,6 +630,6 @@ function TrackList({ tracks, current, playing, liked, onPlay, onLike, onDelete }
   if (!tracks.length) return <div className="no-results">No hay resultados para esta búsqueda.</div>
   return <div className="track-table"><div className="track-table-head"><span>#</span><span>TÍTULO</span><span>ÁLBUM</span><span>FECHA AÑADIDA</span><span> </span></div>{tracks.map((track, index) => {
     const active = current?.id === track.id
-    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><div className="track-menu-wrap"><button className="delete-track" onClick={() => setOpenMenuId(openMenuId === track.id ? null : track.id)} aria-label="Más opciones" aria-expanded={openMenuId === track.id}><MoreHorizontal size={18}/></button>{openMenuId === track.id && <div className="track-menu"><button onClick={() => { onPlay(track); setOpenMenuId(null) }}>Reproducir</button><button onClick={() => { onLike(track.id); setOpenMenuId(null) }}>{liked.includes(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'}</button><button className="danger-action" onClick={() => { onDelete(track); setOpenMenuId(null) }}>Eliminar de biblioteca</button></div>}</div></span></div>
+    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{track.artworkUrl ? <img src={track.artworkUrl} alt="" loading="lazy"/> : active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><div className="track-menu-wrap"><button className="delete-track" onClick={() => setOpenMenuId(openMenuId === track.id ? null : track.id)} aria-label="Más opciones" aria-expanded={openMenuId === track.id}><MoreHorizontal size={18}/></button>{openMenuId === track.id && <div className="track-menu"><button onClick={() => { onPlay(track); setOpenMenuId(null) }}>Reproducir</button><button onClick={() => { onLike(track.id); setOpenMenuId(null) }}>{liked.includes(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'}</button><button className="danger-action" onClick={() => { onDelete(track); setOpenMenuId(null) }}>Eliminar de biblioteca</button></div>}</div></span></div>
   })}</div>
 }
