@@ -100,7 +100,7 @@ export default function App() {
     const audio = audioRef.current
     if (!audio) return
     audio.crossOrigin = 'anonymous'
-    const AudioContextClass = window.AudioContext
+    const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AudioContextClass) return
     try {
       if (!audioContextRef.current) audioContextRef.current = new AudioContextClass()
@@ -294,7 +294,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => setSection('home')} aria-label="SONORA, inicio">
-          <span className="brand-mark"><img src="/sonora-s.svg?v=0.4.7" alt="" /></span>
+          <span className="brand-mark"><img src="/sonora-s.svg?v=0.4.8" alt="" /></span>
           <span>SONORA<span className="brand-dot">.</span></span>
         </button>
         <div className="side-label">MENÚ</div>
@@ -310,7 +310,7 @@ export default function App() {
         <button className={`nav-item ${section === 'settings' ? 'active' : ''}`} onClick={() => setSection('settings')}><Settings size={18}/><span>Ajustes</span></button>
         <div className="sidebar-bottom">
           <div className="offline-card"><span className="online-indicator"/><div><strong>Tu música, siempre</strong><small>Biblioteca guardada en este dispositivo</small></div></div>
-          <div className="profile-row"><div className="profile-avatar"><img src="/sonora-s.svg?v=0.4.7" alt="" /></div><div><strong>Tu espacio</strong><small>Biblioteca personal</small></div><MoreHorizontal size={18}/></div>
+          <div className="profile-row"><div className="profile-avatar"><img src="/sonora-s.svg?v=0.4.8" alt="" /></div><div><strong>Tu espacio</strong><small>Biblioteca personal</small></div><MoreHorizontal size={18}/></div>
         </div>
       </aside>
 
@@ -337,7 +337,7 @@ export default function App() {
 
           {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div>{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
 
-          {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.4.7</span></div></section>}
+          {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.4.8</span></div></section>}
 
           {section === 'explore' && <section className="section-block page-section">
             <div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVOS SONIDOS</span><h1>Explorar</h1><p>Escucha emisoras online directamente desde SONORA.</p></div></div>
@@ -350,7 +350,7 @@ export default function App() {
             <p className="radio-attribution">Emisiones proporcionadas por <a href="https://somafm.com/" target="_blank" rel="noreferrer">SomaFM</a>. SONORA no aloja ni almacena estas emisiones.</p>
           </section>}
 
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.4.7 · radio y controles móviles mejorados.</p></div><span className="version-pill">0.4.7</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.4.8 · radio y controles móviles mejorados.</p></div><span className="version-pill">0.4.8</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
       </main>
 
