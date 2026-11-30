@@ -3,7 +3,7 @@ import {
   Album, ArrowDownToLine, AudioLines, Check, ChevronDown, Compass,
   Disc3, FolderPlus, Heart, Home, ListMusic, MoreHorizontal, Music2, Pause,
   Play, Plus, Search, Settings, SkipBack, SkipForward, SlidersHorizontal,
-  Upload, Volume2, X, Repeat, Shuffle, ChevronUp, Radio, Headphones,
+  Upload, Volume2, X, Repeat, Shuffle, ChevronUp, Radio,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { formatTime, getTracks, removeTrack, saveTracks } from './library'
