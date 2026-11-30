@@ -1,12 +1,14 @@
 const BASE = '/'
-const CACHE = 'sonora-shell-v0.4.7.1-root'
-const SHELL = [BASE, BASE + 'index.html', BASE + 'manifest.webmanifest', BASE + 'sonora-s.svg?v=0.4.7']
+const CACHE = 'sonora-shell-v0.4.8-root'
+const SHELL = [BASE, BASE + 'index.html', BASE + 'manifest.webmanifest', BASE + 'sonora-s.svg?v=0.4.8']
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)))
   self.skipWaiting()
 })
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))))
+  event.waitUntil(caches.keys().then(keys => Promise.all(
+    keys.filter(key => key.startsWith('sonora-shell-') && key !== CACHE).map(key => caches.delete(key))
+  )))
   self.clients.claim()
 })
 self.addEventListener('fetch', event => {
