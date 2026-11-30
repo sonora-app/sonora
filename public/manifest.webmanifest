@@ -10,7 +10,7 @@
   "theme_color": "#090a0f",
   "icons": [
     {
-      "src": "/sonora-s.svg",
+      "src": "/sonora-s.svg?v=0.4.7",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
