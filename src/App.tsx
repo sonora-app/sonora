@@ -85,8 +85,10 @@ export default function App() {
   const [shuffle, setShuffle] = useState(false)
   const [repeatMode, setRepeatMode] = useState<'off' | 'all' | 'one'>('off')
   const [playerOpen, setPlayerOpen] = useState(false)
+  const [queueOpen, setQueueOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const audioRef = useRef<HTMLAudioElement>(null)
+  const radioAudioRef = useRef<HTMLAudioElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const objectUrl = useRef<string | null>(null)
   const radioFallbackRef = useRef<{ urls: string[]; index: number } | null>(null)
@@ -126,6 +128,7 @@ export default function App() {
     } else if (audioRef.current) {
       audioRef.current.volume = nextVolume
     }
+    if (radioAudioRef.current) radioAudioRef.current.volume = nextVolume
   }
 
   useEffect(() => { getTracks().then(setTracks).catch(() => setNotice('No se pudo abrir la biblioteca local.')) }, [])
@@ -141,19 +144,20 @@ export default function App() {
   useEffect(() => {
     if (gainNodeRef.current && audioContextRef.current) gainNodeRef.current.gain.setTargetAtTime(volume, audioContextRef.current.currentTime, 0.015)
     else if (audioRef.current) audioRef.current.volume = volume
+    if (radioAudioRef.current) radioAudioRef.current.volume = volume
   }, [volume])
   useEffect(() => () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current) }, [])
 
   const filtered = useMemo(() => tracks.filter(track => `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(query.toLowerCase())), [tracks, query])
   const playRadio = (station: typeof radioStations[number]) => {
-    const audio = audioRef.current
+    const audio = radioAudioRef.current
+    audioRef.current?.pause()
     radioFallbackRef.current = { urls: station.urls, index: 0 }
-    prepareAudioOutput()
     if (audio) {
       audio.pause()
-      audio.crossOrigin = 'anonymous'
+      audio.removeAttribute('crossorigin')
       audio.src = station.urls[0]
-      audio.volume = gainNodeRef.current ? 1 : volume
+      audio.volume = volume
       audio.load()
       audio.play().then(() => setPlaying(true)).catch(() => {
         setPlaying(false)
@@ -178,6 +182,8 @@ export default function App() {
   }
   const playTrack = (track: Track) => {
     radioFallbackRef.current = null
+    radioAudioRef.current?.pause()
+    if (radioAudioRef.current) { radioAudioRef.current.removeAttribute('src'); radioAudioRef.current.load() }
     prepareAudioOutput()
     if (current?.id === track.id) {
       togglePlayback()
@@ -188,14 +194,20 @@ export default function App() {
     setProgress(0)
   }
   const togglePlayback = () => {
-    const audio = audioRef.current
-    if (!audio || !current) {
+    if (!current) {
       if (tracks[0]) playTrack(tracks[0])
       else fileRef.current?.click()
       return
     }
-    if (audio.paused) { prepareAudioOutput(); audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false)) }
-    else { audio.pause(); setPlaying(false) }
+    const audio = current.streamUrl ? radioAudioRef.current : audioRef.current
+    if (!audio) return
+    if (audio.paused) {
+      if (!current.streamUrl) prepareAudioOutput()
+      audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
+    } else {
+      audio.pause()
+      setPlaying(false)
+    }
   }
   const nextTrack = (direction: number) => {
     if (!tracks.length) return
@@ -325,7 +337,7 @@ export default function App() {
 
           {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div>{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
 
-          {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.4</span></div></section>}
+          {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.4.7</span></div></section>}
 
           {section === 'explore' && <section className="section-block page-section">
             <div className="page-title-row"><div><span className="eyebrow">DESCUBRE NUEVOS SONIDOS</span><h1>Explorar</h1><p>Escucha emisoras online directamente desde SONORA.</p></div></div>
@@ -338,7 +350,7 @@ export default function App() {
             <p className="radio-attribution">Emisiones proporcionadas por <a href="https://somafm.com/" target="_blank" rel="noreferrer">SomaFM</a>. SONORA no aloja ni almacena estas emisiones.</p>
           </section>}
 
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.4.6 · radio y controles móviles mejorados.</p></div><span className="version-pill">0.4.6</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.4.7 · radio y controles móviles mejorados.</p></div><span className="version-pill">0.4.7</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>No hay servicios de terceros conectados.</p></div><span className="setting-status muted">Ninguna</span></div></div></section>}
         </div>
       </main>
 
@@ -347,17 +359,17 @@ export default function App() {
         <div className="player-controls"><div className="control-buttons"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label={shuffle ? 'Desactivar aleatorio' : 'Activar aleatorio'} title="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={16}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={17} fill="currentColor"/></button><button className="play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={17} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label={repeatMode === 'off' ? 'Activar repetir lista' : repeatMode === 'all' ? 'Repetir una canción' : 'Desactivar repetición'} title={repeatMode === 'off' ? 'Repetir: desactivado' : repeatMode === 'all' ? 'Repetir lista' : 'Repetir una canción'} onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={16}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="timeline">{current?.streamUrl ? <span className="live-mini">EN DIRECTO</span> : <><span>{formatTime(progress)}</span><input aria-label="Progreso" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (audioRef.current) audioRef.current.currentTime = value }}/><span>{formatTime(duration)}</span></>}</div></div>
         <div className="player-extra"><Volume2 size={18}/><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => changeVolume(Number(event.target.value))}/><button className="queue-button" aria-label="Abrir biblioteca" onClick={() => setSection('library')}><ListMusic size={19}/></button></div>
       </footer>
-      {playerOpen && <div className="full-player" role="dialog" aria-modal="true" aria-label="Reproductor de SONORA"><div className="full-player-top"><button className="full-player-close" onClick={() => setPlayerOpen(false)} aria-label="Cerrar reproductor"><X size={21}/></button><span>{current?.streamUrl ? 'RADIO EN DIRECTO' : 'REPRODUCIENDO DESDE TU BIBLIOTECA'}</span><button className="full-player-queue" onClick={() => { setPlayerOpen(false); setSection('library') }} aria-label="Abrir biblioteca"><ListMusic size={20}/></button></div><div className="full-player-content"><div className={`full-cover ${current ? coverColors[Math.max(0, tracks.findIndex(t => t.id === current.id)) % coverColors.length] : 'empty-cover'}`}>{current ? <Music2 size={68}/> : <AudioLines size={68}/>}</div><div className="full-track-info"><div><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></div>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={22} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div><div className="full-timeline">{current?.streamUrl ? <div className="live-indicator"><span/> EN DIRECTO</div> : <><input aria-label="Progreso de la canción" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (audioRef.current) audioRef.current.currentTime = value }}/><div><span>{formatTime(progress)}</span><span>{formatTime(duration)}</span></div></>}</div><div className="full-controls"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={20}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={23} fill="currentColor"/></button><button className="full-play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={27} fill="currentColor"/> : <Play size={27} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={23} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label="Cambiar repetición" onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={20}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="full-player-bottom"><span>{shuffle ? 'Aleatorio activado' : 'Orden de biblioteca'}</span><span>{repeatMode === 'off' ? 'Sin repetición' : repeatMode === 'all' ? 'Repetir biblioteca' : 'Repetir canción'}</span></div></div></div>}
-      <audio ref={audioRef} preload="none" onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => {
+      {playerOpen && <div className="full-player" role="dialog" aria-modal="true" aria-label="Reproductor de SONORA"><div className="full-player-top"><button className="full-player-close" onClick={() => setPlayerOpen(false)} aria-label="Cerrar reproductor"><X size={21}/></button><span>{current?.streamUrl ? 'RADIO EN DIRECTO' : 'REPRODUCIENDO DESDE TU BIBLIOTECA'}</span><button className="full-player-queue" onClick={() => setQueueOpen(value => !value)} aria-label="Mostrar lista"><ListMusic size={20}/></button></div><div className="full-player-content"><div className={`full-cover ${current ? coverColors[Math.max(0, tracks.findIndex(t => t.id === current.id)) % coverColors.length] : 'empty-cover'}`}>{current ? <Music2 size={68}/> : <AudioLines size={68}/>}</div><div className="full-track-info"><div><strong>{current?.title ?? 'Nada sonando todavía'}</strong><small>{current?.artist ?? 'Elige una canción de tu biblioteca'}</small></div>{current && <button className={`like-button ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Me gusta"><Heart size={22} fill={liked.includes(current.id) ? 'currentColor' : 'none'}/></button>}</div><div className="full-timeline">{current?.streamUrl ? <div className="live-indicator"><span/> EN DIRECTO</div> : <><input aria-label="Progreso de la canción" type="range" min="0" max={duration || 100} value={Math.min(progress, duration || 100)} onChange={event => { const value = Number(event.target.value); setProgress(value); if (audioRef.current) audioRef.current.currentTime = value }}/><div><span>{formatTime(progress)}</span><span>{formatTime(duration)}</span></div></>}</div><div className="full-controls"><button className={`player-icon mode-button ${shuffle ? 'mode-active' : ''}`} aria-label="Aleatorio" onClick={() => setShuffle(value => !value)}><Shuffle size={20}/></button><button className="player-icon" aria-label="Anterior" onClick={() => nextTrack(-1)}><SkipBack size={23} fill="currentColor"/></button><button className="full-play-button" aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={togglePlayback}>{playing ? <Pause size={27} fill="currentColor"/> : <Play size={27} fill="currentColor"/>}</button><button className="player-icon" aria-label="Siguiente" onClick={() => nextTrack(1)}><SkipForward size={23} fill="currentColor"/></button><button className={`player-icon mode-button ${repeatMode !== 'off' ? 'mode-active' : ''}`} aria-label="Cambiar repetición" onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')}><Repeat size={20}/>{repeatMode === 'one' && <span className="repeat-one">1</span>}</button></div><div className="full-player-tools"><div className="full-volume-control"><Volume2 size={18}/><input aria-label="Volumen del reproductor" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => changeVolume(Number(event.target.value))}/><span>{Math.round(volume * 100)}%</span></div><button className={`full-list-toggle ${queueOpen ? 'active' : ''}`} onClick={() => setQueueOpen(value => !value)}><ListMusic size={17}/>{queueOpen ? 'Ocultar lista' : 'Ver lista'} <span>{tracks.length}</span></button></div><div className="full-player-bottom"><span>{shuffle ? 'Aleatorio activado' : 'Orden de biblioteca'}</span><span>{repeatMode === 'off' ? 'Sin repetición' : repeatMode === 'all' ? 'Repetir biblioteca' : 'Repetir canción'}</span></div>{queueOpen && <div className="full-queue-list"><h3>Tu lista de reproducción</h3>{tracks.length ? tracks.map((track, index) => <button key={track.id} className={`full-queue-track ${current?.id === track.id ? 'active' : ''}`} onClick={() => { playTrack(track); setQueueOpen(false) }}><span className="full-queue-index">{index + 1}</span><span className="full-queue-meta"><strong>{track.title}</strong><small>{track.artist}</small></span><Play size={15}/></button>) : <p>Añade canciones a tu biblioteca para verlas aquí.</p>}</div>}</div></div>}
+      <audio ref={audioRef} preload="none" onTimeUpdate={event => setProgress(event.currentTarget.currentTime)} onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onEnded={handleEnded} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { if (!current?.streamUrl) setPlaying(false) }}/>
+      <audio ref={radioAudioRef} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => {
         const fallback = radioFallbackRef.current
-        if (!fallback) return
-        if (fallback.index < fallback.urls.length - 1) {
+        if (fallback && fallback.index < fallback.urls.length - 1) {
           fallback.index += 1
-          const audio = audioRef.current
-          if (audio) {
-            audio.src = fallback.urls[fallback.index]
-            audio.load()
-            audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
+          const radio = radioAudioRef.current
+          if (radio) {
+            radio.src = fallback.urls[fallback.index]
+            radio.load()
+            radio.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
           }
           return
         }
