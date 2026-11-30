@@ -379,3 +379,36 @@
 @keyframes sonora-cover-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:600px){.youtube-floating-frame{right:10px;bottom:calc(116px + env(safe-area-inset-bottom));width:216px;height:238px}.youtube-floating-frame.expanded{width:100%;height:auto;min-height:200px;aspect-ratio:16/9}}
 @media(prefers-reduced-motion:reduce){.youtube-floating-frame,.youtube-floating-frame.expanded,.full-cover.youtube-artwork{animation:none}.youtube-mode-switch button,.full-play-button,.play-button,.player-icon,.full-player-close{transition:none}}
+
+
+/* SONORA 0.8.5 — player stays anchored, notices fade, seek pauses audio */
+.youtube-floating-frame.expanded{
+  left:auto;top:auto;right:18px;bottom:calc(112px + env(safe-area-inset-bottom));
+  width:min(560px,calc(100vw - 28px));height:auto;min-height:200px;
+  aspect-ratio:16/9;transform:none;margin:0;
+  animation:sonora-video-in .28s ease-out both;
+}
+.youtube-floating-frame.expanded .youtube-drag-handle{display:none}
+.youtube-floating-frame.expanded .youtube-api-mount,
+.youtube-floating-frame.expanded .youtube-api-mount iframe{position:absolute;inset:0;width:100%!important;height:100%!important;min-height:200px}
+.youtube-compact-player{pointer-events:none}
+.youtube-compact-player .full-player-content{display:none}
+.full-player.youtube-compact-player{background:transparent!important;backdrop-filter:none!important}
+.youtube-manual-open{
+  display:inline-flex;align-items:center;gap:9px;margin:0 0 16px;padding:11px 14px;
+  border:1px solid #a18aff45;border-radius:9px;background:#a18aff12;color:#c9bbff;
+  font-size:11px;transition:background .2s,border-color .2s,transform .2s
+}
+.youtube-manual-open:hover{background:#a18aff22;border-color:#a18aff88}
+.youtube-manual-open:active{transform:scale(.98)}
+.toast{animation:sonora-toast-in .25s ease-out both,sonora-toast-out .35s ease-in 6.1s forwards}
+@keyframes sonora-video-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+@keyframes sonora-toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes sonora-toast-out{to{opacity:0;transform:translateY(8px);visibility:hidden}}
+@media(max-width:600px){
+  .youtube-floating-frame.expanded{
+    right:10px;bottom:calc(116px + env(safe-area-inset-bottom));
+    left:auto;top:auto;width:min(560px,calc(100vw - 20px));height:auto;
+    min-height:200px;aspect-ratio:16/9;transform:none
+  }
+}
