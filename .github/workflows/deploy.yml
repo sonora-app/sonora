@@ -35,6 +35,8 @@ jobs:
           rsvg-convert -w 512 -h 512 public/sonora-s.svg -o public/pwa-512.png
       - name: Build
         run: npm run build
+        env:
+          VITE_YOUTUBE_API_KEY: ${{ secrets.VITE_YOUTUBE_API_KEY }}
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload site
