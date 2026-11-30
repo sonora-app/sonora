@@ -197,6 +197,20 @@ export default function App() {
     if (streamAudioRef.current) streamAudioRef.current.volume = volume
   }, [volume])
   useEffect(() => () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current) }, [])
+  useEffect(() => {
+    const handleYoutubeMessage = (event: MessageEvent) => {
+      if (!/youtube\.com$/.test(new URL(event.origin).hostname)) return
+      let payload: { event?: string; info?: { playerState?: number; currentTime?: number; duration?: number } }
+      try { payload = typeof event.data === 'string' ? JSON.parse(event.data) : event.data } catch { return }
+      if (payload?.event !== 'infoDelivery' || !payload.info || !current?.youtubeVideoId) return
+      const info = payload.info
+      if (typeof info.playerState === 'number') setPlaying(info.playerState === 1 || info.playerState === 3)
+      if (typeof info.currentTime === 'number') setProgress(info.currentTime)
+      if (typeof info.duration === 'number' && info.duration > 0) setDuration(info.duration)
+    }
+    window.addEventListener('message', handleYoutubeMessage)
+    return () => window.removeEventListener('message', handleYoutubeMessage)
+  }, [current?.youtubeVideoId])
 
   const filtered = useMemo(() => tracks.filter(track => `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(query.toLowerCase())), [tracks, query])
   const searchPodcasts = async () => {
@@ -274,7 +288,12 @@ export default function App() {
   const chooseYoutubeVideo = async (video: YouTubeResult) => {
     setSelectedYoutube(video)
     const targetId = youtubeTargetTrackId
-    if (!targetId) return
+    if (!targetId) {
+      audioRef.current?.pause(); streamAudioRef.current?.pause()
+      setCurrent({ id: `youtube-${video.id.videoId}`, title: video.snippet.title, artist: video.snippet.channelTitle, album: 'YouTube', duration: 0, addedAt: Date.now(), blob: new Blob(), mimeType: 'video/youtube', youtubeVideoId: video.id.videoId, youtubeTitle: video.snippet.title, youtubeChannel: video.snippet.channelTitle, youtubeThumbnail: video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url })
+      setProgress(0); setDuration(0); setPlaying(false)
+      return
+    }
     const original = tracks.find(track => track.id === targetId)
     if (!original) return
     const updated: Track = {
@@ -669,7 +688,7 @@ export default function App() {
                 </form>
                 {youtubeError && <p className="podcast-error">{youtubeError}</p>}
                 {selectedYoutube && <div className="youtube-player-panel">
-                  <div className="youtube-video-frame"><iframe ref={youtubeFrameRef} title={selectedYoutube.snippet.title} src={`https://www.youtube.com/embed/${selectedYoutube.id.videoId}?playsinline=1&controls=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen onLoad={() => { if (current?.youtubeVideoId) sendYoutubeCommand('addEventListener', ['onStateChange']) }}/></div>
+                  <div className="youtube-video-frame"><iframe ref={youtubeFrameRef} title={selectedYoutube.snippet.title} src={`https://www.youtube.com/embed/${selectedYoutube.id.videoId}?playsinline=1&controls=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen onLoad={() => { sendYoutubeCommand('addEventListener', ['onStateChange']); sendYoutubeCommand('addEventListener', ['onPlaybackQualityChange']) }}/></div>
                   <strong>{selectedYoutube.snippet.title}</strong><small>{selectedYoutube.snippet.channelTitle}</small>
                 </div>}
                 {youtubeResults.length > 0 && <div className="youtube-results">{youtubeResults.map(video => <button className={selectedYoutube?.id.videoId === video.id.videoId ? 'youtube-result active' : 'youtube-result'} key={video.id.videoId} onClick={() => void chooseYoutubeVideo(video)}>
