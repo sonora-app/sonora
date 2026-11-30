@@ -11,6 +11,10 @@ export type Track = {
   streamUrl?: string
   artworkUrl?: string
   catalogOnly?: boolean
+  youtubeVideoId?: string
+  youtubeTitle?: string
+  youtubeChannel?: string
+  youtubeThumbnail?: string
 }
 
 export type Section = 'home' | 'library' | 'playlists' | 'explore' | 'settings'
