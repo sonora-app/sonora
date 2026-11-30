@@ -9,6 +9,8 @@ export type Track = {
   mimeType: string
   hash?: string
   streamUrl?: string
+  artworkUrl?: string
+  catalogOnly?: boolean
 }
 
 export type Section = 'home' | 'library' | 'playlists' | 'explore' | 'settings'
