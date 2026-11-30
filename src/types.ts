@@ -11,4 +11,4 @@ export type Track = {
   streamUrl?: string
 }
 
-export type Section = 'home' | 'library' | 'playlists' | 'explore' | 'settings'
+export type Section = 'home' | 'library' | 'playlists' | 'explore' | 'podcasts' | 'settings'
