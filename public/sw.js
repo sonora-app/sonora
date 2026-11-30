@@ -1,4 +1,4 @@
-const CACHE = 'sonora-shell-v0.3.3'
+const CACHE = 'sonora-shell-v0.3.4'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/sonora-mark.svg']
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)))
