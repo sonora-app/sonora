@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity, Album, ArrowDownToLine, AudioLines, Check, ChevronDown, Compass,
+  Album, ArrowDownToLine, AudioLines, Check, ChevronDown, Compass,
   Disc3, FolderPlus, Heart, Home, ListMusic, MoreHorizontal, Music2, Pause,
   Play, Plus, Search, Settings, SkipBack, SkipForward, SlidersHorizontal,
   Upload, Volume2, X,
