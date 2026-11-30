@@ -294,7 +294,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => setSection('home')} aria-label="SONORA, inicio">
-          <span className="brand-mark"><img src="/sonora-s.svg" alt="" /></span>
+          <span className="brand-mark"><img src="/sonora-s.svg?v=0.4.7" alt="" /></span>
           <span>SONORA<span className="brand-dot">.</span></span>
         </button>
         <div className="side-label">MENÚ</div>
@@ -310,7 +310,7 @@ export default function App() {
         <button className={`nav-item ${section === 'settings' ? 'active' : ''}`} onClick={() => setSection('settings')}><Settings size={18}/><span>Ajustes</span></button>
         <div className="sidebar-bottom">
           <div className="offline-card"><span className="online-indicator"/><div><strong>Tu música, siempre</strong><small>Biblioteca guardada en este dispositivo</small></div></div>
-          <div className="profile-row"><div className="profile-avatar"><img src="/sonora-s.svg" alt="" /></div><div><strong>Tu espacio</strong><small>Biblioteca personal</small></div><MoreHorizontal size={18}/></div>
+          <div className="profile-row"><div className="profile-avatar"><img src="/sonora-s.svg?v=0.4.7" alt="" /></div><div><strong>Tu espacio</strong><small>Biblioteca personal</small></div><MoreHorizontal size={18}/></div>
         </div>
       </aside>
 
