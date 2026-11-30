@@ -7,6 +7,7 @@ export type Track = {
   addedAt: number
   blob: Blob
   mimeType: string
+  hash?: string
 }
 
 export type Section = 'home' | 'library' | 'playlists' | 'explore' | 'settings'
