@@ -1,5 +1,6 @@
-const CACHE = 'sonora-shell-v0.3.4'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/sonora-mark.svg']
+const BASE = '/sonora/'
+const CACHE = 'sonora-shell-v0.3.4-ghpages'
+const SHELL = [BASE, BASE + 'index.html', BASE + 'manifest.webmanifest', BASE + 'sonora-mark.svg']
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)))
   self.skipWaiting()
@@ -16,5 +17,5 @@ self.addEventListener('fetch', event => {
       caches.open(CACHE).then(cache => cache.put(event.request, copy))
     }
     return response
-  }).catch(() => caches.match('/index.html'))))
+  }).catch(() => caches.match(BASE + 'index.html'))))
 })
