@@ -312,3 +312,36 @@
   .youtube-player-frame.cover{width:200px;height:200px}
   .youtube-mode-switch{margin-bottom:12px}
 }
+
+
+/* SONORA YouTube compact playback surface */
+.youtube-compact-player{
+  inset:auto 16px calc(82px + env(safe-area-inset-bottom)) auto;
+  width:200px;height:200px;padding:0;overflow:visible;
+  border:1px solid #ffffff22;border-radius:14px;
+  background:#101019;box-shadow:0 12px 38px #0009;z-index:45;
+}
+.youtube-compact-player .full-player-top,
+.youtube-compact-player .youtube-mode-switch,
+.youtube-compact-player .full-cover,
+.youtube-compact-player .full-track-info,
+.youtube-compact-player .full-timeline,
+.youtube-compact-player .full-controls,
+.youtube-compact-player .full-player-tools,
+.youtube-compact-player .full-player-bottom,
+.youtube-compact-player .full-queue-list{display:none!important}
+.youtube-compact-player .full-player-content{
+  width:200px;height:200px;margin:0;display:block;
+}
+.youtube-compact-player .youtube-player-frame,
+.youtube-compact-player .youtube-player-frame.cover,
+.youtube-compact-player .youtube-player-frame.video{
+  width:200px;height:200px;min-width:200px;min-height:200px;
+  margin:0;border-radius:13px;aspect-ratio:auto;
+}
+@media(max-width:600px){
+  .youtube-compact-player{
+    right:10px;bottom:calc(76px + env(safe-area-inset-bottom));
+    width:200px;height:200px;
+  }
+}
