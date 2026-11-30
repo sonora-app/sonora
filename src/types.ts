@@ -8,6 +8,7 @@ export type Track = {
   blob: Blob
   mimeType: string
   hash?: string
+  streamUrl?: string
 }
 
 export type Section = 'home' | 'library' | 'playlists' | 'explore' | 'settings'
