@@ -135,10 +135,13 @@ export default function App() {
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
     objectUrl.current = URL.createObjectURL(current.blob)
     audio.src = objectUrl.current
-    audio.volume = volume
+    audio.volume = gainNodeRef.current ? 1 : volume
     if (playing) audio.play().catch(() => setPlaying(false))
   }, [current])
-  useEffect(() => {\n    if (gainNodeRef.current && audioContextRef.current) gainNodeRef.current.gain.setTargetAtTime(volume, audioContextRef.current.currentTime, 0.015)\n    else if (audioRef.current) audioRef.current.volume = volume\n  }, [volume])
+  useEffect(() => {
+    if (gainNodeRef.current && audioContextRef.current) gainNodeRef.current.gain.setTargetAtTime(volume, audioContextRef.current.currentTime, 0.015)
+    else if (audioRef.current) audioRef.current.volume = volume
+  }, [volume])
   useEffect(() => () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current) }, [])
 
   const filtered = useMemo(() => tracks.filter(track => `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(query.toLowerCase())), [tracks, query])
@@ -174,6 +177,8 @@ export default function App() {
     setNotice('')
   }
   const playTrack = (track: Track) => {
+    radioFallbackRef.current = null
+    prepareAudioOutput()
     if (current?.id === track.id) {
       togglePlayback()
       return
