@@ -616,3 +616,13 @@
 .youtube-floating-frame.expanded .youtube-api-mount iframe{
   position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;
 }
+
+
+/* SONORA 0.8.13 — keep compact video clear of mobile controls */
+.mini-cover{position:relative;overflow:hidden}
+.mini-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.youtube-video-open{pointer-events:auto!important;touch-action:none!important;overscroll-behavior:contain}
+.youtube-video-open .full-player-content{touch-action:pan-y!important}
+@media(max-width:600px){
+  .youtube-floating-frame:not(.expanded){bottom:calc(160px + env(safe-area-inset-bottom))!important}
+}
