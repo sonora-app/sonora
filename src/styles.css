@@ -709,3 +709,55 @@
 .spotify-match-actions .spotify-match-search-button{
   font:inherit!important;font-size:12px!important;font-weight:600!important;
 }
+
+
+/* SONORA 0.8.19 — imported Spotify queue picker and consistent video mode */
+.spotify-queue-picker{max-height:min(82vh,760px);display:flex;flex-direction:column}
+.spotify-queue-picker-list{display:flex;flex-direction:column;gap:5px;margin-top:18px;overflow-y:auto;min-height:0;padding-right:4px}
+.spotify-queue-picker-item{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:9px 11px;text-align:left;border:1px solid #ffffff12;border-radius:10px;background:#ffffff06;color:#eeeaf9;cursor:pointer}
+.spotify-queue-picker-item:hover,.spotify-queue-picker-item.active{border-color:#a18aff80;background:#a18aff16}
+.spotify-queue-picker-number{width:26px;flex:none;color:#9188a8;font-size:10px;font-variant-numeric:tabular-nums}
+.spotify-queue-picker-copy{display:block;flex:1;min-width:0}
+.spotify-queue-picker-copy strong,.spotify-queue-picker-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spotify-queue-picker-copy strong{font-size:12px;font-weight:650}
+.spotify-queue-picker-copy small{margin-top:4px;color:#9692a3;font-size:10px}
+.spotify-queue-picker-item>svg{flex:none;color:#aa96ff}
+.spotify-queue-picker .spotify-match-later{flex:none;margin-top:12px}
+.full-player.youtube-video-open{
+  background:radial-gradient(ellipse at 50% 35%,#292044 0%,#11111b 48%,#090a0f 100%)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  pointer-events:auto!important;overflow:hidden!important;
+}
+.full-player.youtube-video-open .full-player-top{z-index:90;pointer-events:auto!important}
+.full-player.youtube-video-open .full-player-content{
+  position:fixed!important;left:50%!important;right:auto!important;bottom:14px!important;top:auto!important;
+  transform:translateX(-50%)!important;width:min(440px,calc(100vw - 32px))!important;
+  max-height:42vh;overflow-y:auto;margin:0!important;padding:12px 16px!important;
+  border:1px solid #ffffff16;border-radius:16px;background:#11101beF!important;
+  box-shadow:0 16px 55px #0009;z-index:82;pointer-events:auto!important;
+}
+.full-player.youtube-video-open .youtube-mode-switch{margin:0 0 10px}
+.full-player.youtube-video-open .full-track-info{margin:0 0 8px}
+.full-player.youtube-video-open .full-timeline{margin-top:8px}
+.full-player.youtube-video-open .full-controls{margin-top:10px}
+.full-player.youtube-video-open .full-player-tools{margin-top:8px}
+.full-player.youtube-video-open .full-player-bottom{display:none}
+.youtube-floating-frame.expanded{
+  position:fixed!important;z-index:85!important;left:50%!important;top:37%!important;right:auto!important;bottom:auto!important;
+  width:min(440px,calc(100vw - 32px))!important;height:auto!important;min-width:0!important;min-height:0!important;
+  aspect-ratio:16/9!important;transform:translate(-50%,-50%)!important;margin:0!important;padding:0!important;
+  overflow:hidden!important;border:1px solid #ffffff24;border-radius:14px;box-shadow:0 20px 60px #000a;
+}
+.youtube-floating-frame.expanded .youtube-drag-handle{display:none!important}
+.youtube-floating-frame.expanded .youtube-api-mount{
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;
+  aspect-ratio:auto!important;flex:none!important;
+}
+.youtube-floating-frame.expanded .youtube-api-mount iframe{
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;
+}
+@media(max-width:600px){
+  .spotify-queue-picker{max-height:84vh;padding:19px}
+  .full-player.youtube-video-open .full-player-content{width:calc(100vw - 20px)!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;max-height:43vh}
+  .youtube-floating-frame.expanded{top:36%!important;width:calc(100vw - 28px)!important}
+}
