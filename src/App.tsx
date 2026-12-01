@@ -418,6 +418,7 @@ export default function App() {
     })
   }
   const chooseYoutubeVideo = async (video: YouTubeResult) => {
+    setYoutubeDisplayMode('cover')
     setSelectedYoutube(video)
     const targetId = youtubeTargetTrackId
     if (!targetId) {
