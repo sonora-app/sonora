@@ -689,3 +689,23 @@
 .spotify-match-actions .spotify-match-search-button:focus-visible{
   outline:2px solid #b5a0f4!important;outline-offset:3px!important;
 }
+
+
+/* SONORA 0.8.18 — transparent backdrop in YouTube video mode */
+.full-player.youtube-video-open{
+  background:transparent!important;
+  pointer-events:none!important;
+  overflow:visible!important;
+}
+.full-player.youtube-video-open .full-player-top{
+  position:relative;z-index:90;pointer-events:auto!important;
+}
+.full-player.youtube-video-open .full-player-content{
+  pointer-events:auto!important;
+}
+.youtube-video-open .full-player-content{
+  background:#101019f2!important;
+}
+.spotify-match-actions .spotify-match-search-button{
+  font:inherit!important;font-size:12px!important;font-weight:600!important;
+}
