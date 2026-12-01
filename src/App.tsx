@@ -142,7 +142,9 @@ export default function App() {
   const [progress, setProgress] = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolume] = useState(0.8)
-  const [liked, setLiked] = useState<string[]>([])
+  const [liked, setLiked] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('sonora-liked-tracks') || '[]') as string[] } catch { return [] } })
+  const [selectionMode, setSelectionMode] = useState(false)
+  const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([])
   const [notice, setNotice] = useState('')
   const [importing, setImporting] = useState(false)
   const [fileDragActive, setFileDragActive] = useState(false)
@@ -297,6 +299,7 @@ export default function App() {
     return () => window.clearTimeout(timeout)
   }, [notice])
   const filtered = useMemo(() => tracks.filter(track => `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(query.toLowerCase())), [tracks, query])
+  useEffect(() => { try { localStorage.setItem('sonora-liked-tracks', JSON.stringify(liked)) } catch { /* Favorites remain available for this session if storage is unavailable. */ } }, [liked])
   useEffect(() => {
     if (!spotifyMatchQueue.length || spotifyMatchPaused || spotifyManualMode || spotifyMatchCandidate || spotifyMatchLoading || spotifyMatchMessage || spotifyMatchIndex >= spotifyMatchQueue.length) return
     const track = spotifyMatchQueue[spotifyMatchIndex], today = new Date().toISOString().slice(0, 10)
@@ -836,9 +839,30 @@ export default function App() {
   const deleteTrack = async (track: Track) => {
     await removeTrack(track.id)
     setTracks(items => items.filter(item => item.id !== track.id))
-    if (current?.id === track.id) { audioRef.current?.pause(); setCurrent(null); setPlaying(false) }
+    setSelectedTrackIds(items => items.filter(id => id !== track.id))
+    if (current?.id === track.id) { audioRef.current?.pause(); streamAudioRef.current?.pause(); setCurrent(null); setPlaying(false) }
   }
   const toggleLike = (id: string) => setLiked(items => items.includes(id) ? items.filter(item => item !== id) : [...items, id])
+  const toggleTrackSelection = (id: string) => setSelectedTrackIds(items => items.includes(id) ? items.filter(item => item !== id) : [...items, id])
+  const selectAllTracks = () => setSelectedTrackIds(items => items.length === tracks.length ? [] : tracks.map(track => track.id))
+  const addSelectedToFavorites = () => {
+    setLiked(items => [...new Set([...items, ...selectedTrackIds])])
+    setNotice(`${selectedTrackIds.length} ${selectedTrackIds.length === 1 ? 'canción añadida' : 'canciones añadidas'} a Favoritos.`)
+    setSelectionMode(false); setSelectedTrackIds([])
+  }
+  const deleteSelectedTracks = async () => {
+    const ids = [...selectedTrackIds]
+    try {
+      for (const id of ids) await removeTrack(id)
+      setTracks(items => items.filter(track => !ids.includes(track.id)))
+      setLiked(items => items.filter(id => !ids.includes(id)))
+      if (current && ids.includes(current.id)) { audioRef.current?.pause(); streamAudioRef.current?.pause(); setCurrent(null); setPlaying(false) }
+      setNotice(`${ids.length} ${ids.length === 1 ? 'canción eliminada' : 'canciones eliminadas'} de tu biblioteca.`)
+      setSelectionMode(false); setSelectedTrackIds([])
+    } catch {
+      setNotice('No se pudieron eliminar todas las canciones. Inténtalo de nuevo.')
+    }
+  }
   const handleArtworkError = async (track: Track) => {
     if (artworkLookupRef.current.has(track.id)) {
       setFailedArtworkIds(items => items.includes(track.id) ? items : [...items, track.id])
@@ -951,7 +975,7 @@ export default function App() {
             <section className="bottom-note"><div className="note-icon"><ArrowDownToLine size={18}/></div><div><strong>Tu música también puede estar sin conexión.</strong><p>Los archivos que importes se guardan en este dispositivo, no se suben a ningún servidor.</p></div><span className="note-tag">PRIVADO</span></section>
           </>}
 
-          {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><div className="library-import-actions"><button className="secondary-button" onClick={() => spotifyFileRef.current?.click()}><Upload size={16}/> Importar Spotify</button><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div></div>{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack} onYoutubeSearch={searchYoutubeTrack} onArtworkError={handleArtworkError} failedArtworkIds={failedArtworkIds}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
+          {section === 'library' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU COLECCIÓN PERSONAL</span><h1>Mi biblioteca<span className="title-count">{tracks.length}</span></h1><p>Tus archivos de música, reunidos en un solo lugar.</p></div><div className="library-import-actions"><button className="secondary-button" onClick={() => { setSelectionMode(value => !value); setSelectedTrackIds([]) }}>{selectionMode ? 'Cancelar' : 'Seleccionar'}</button><button className="secondary-button" onClick={() => spotifyFileRef.current?.click()}><Upload size={16}/> Importar Spotify</button><button className="primary-button" onClick={() => fileRef.current?.click()}><Plus size={17}/> Añadir canciones</button></div></div>{selectionMode && tracks.length > 0 && <div className="bulk-selection-bar"><span>{selectedTrackIds.length} seleccionadas</span><div><button className="bulk-action-button" onClick={selectAllTracks}>{selectedTrackIds.length === tracks.length ? 'Quitar selección' : 'Seleccionar todo'}</button><button className="bulk-action-button" disabled={!selectedTrackIds.length} onClick={addSelectedToFavorites}><Heart size={15}/> Favoritos</button><button className="bulk-action-button bulk-delete-button" disabled={!selectedTrackIds.length} onClick={() => void deleteSelectedTracks()}>Eliminar</button></div></div>}{tracks.length ? <TrackList tracks={filtered} current={current} playing={playing} liked={liked} onPlay={playTrack} onLike={toggleLike} onDelete={deleteTrack} onYoutubeSearch={searchYoutubeTrack} onArtworkError={handleArtworkError} failedArtworkIds={failedArtworkIds} selectionMode={selectionMode} selectedTrackIds={selectedTrackIds} onSelect={toggleTrackSelection}/> : <EmptyState onImport={() => fileRef.current?.click()}/>}</section>}
 
           {section === 'playlists' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">ORDENA TU SONIDO</span><h1>Playlists</h1><p>Tus canciones, agrupadas a tu manera.</p></div></div><div className="feature-empty"><div className="feature-empty-icon"><ListMusic size={28}/></div><h3>Tu próxima banda sonora empieza aquí.</h3><p>La creación y edición de playlists llegará en la siguiente actualización.</p><span className="coming-label">EN DESARROLLO · 0.5.0</span></div></section>}
 
@@ -1077,16 +1101,17 @@ function EmptyState({ onImport }: { onImport: () => void }) {
   return <div className="empty-state"><div className="empty-art"><Disc3 size={34}/><span>♪</span></div><h3>Tu música empieza aquí.</h3><p>Importa tus archivos de audio y construye una biblioteca que sea solo tuya.</p><button className="primary-button" onClick={onImport}><FolderPlus size={17}/> Importar archivos</button><small>MP3 · WAV · FLAC · M4A · OGG</small></div>
 }
 
-function TrackList({ tracks, current, playing, liked, onPlay, onLike, onDelete, onYoutubeSearch, onArtworkError, failedArtworkIds = [] }: {
+function TrackList({ tracks, current, playing, liked, onPlay, onLike, onDelete, onYoutubeSearch, onArtworkError, failedArtworkIds = [], selectionMode = false, selectedTrackIds = [], onSelect }: {
   tracks: Track[]; current: Track | null; playing: boolean; liked: string[]
   onPlay: (track: Track) => void; onLike: (id: string) => void; onDelete: (track: Track) => void
   onYoutubeSearch?: (track: Track) => void
   onArtworkError?: (track: Track) => void; failedArtworkIds?: string[]
+  selectionMode?: boolean; selectedTrackIds?: string[]; onSelect?: (id: string) => void
 }) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   if (!tracks.length) return <div className="no-results">No hay resultados para esta búsqueda.</div>
   return <div className="track-table"><div className="track-table-head"><span>#</span><span>TÍTULO</span><span>ÁLBUM</span><span>FECHA AÑADIDA</span><span> </span></div>{tracks.map((track, index) => {
     const active = current?.id === track.id
-    return <div className={`track-row ${active ? 'is-active' : ''}`} key={track.id}><span className="track-index">{active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{!track.artworkUrl || failedArtworkIds.includes(track.id) ? (active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>) : <><Music2 size={17}/><img src={track.artworkUrl} alt={`Portada de ${track.title}`} loading="lazy" onError={() => onArtworkError?.(track)}/></>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><div className="track-menu-wrap"><button className="delete-track" onClick={() => setOpenMenuId(openMenuId === track.id ? null : track.id)} aria-label="Más opciones" aria-expanded={openMenuId === track.id}><MoreHorizontal size={18}/></button>{openMenuId === track.id && <div className="track-menu"><button onClick={() => { onPlay(track); setOpenMenuId(null) }}>Reproducir</button>{(track.catalogOnly || track.youtubeVideoId) && onYoutubeSearch && <button onClick={() => { onYoutubeSearch(track); setOpenMenuId(null) }}>{track.youtubeVideoId ? 'Ver vídeo de YouTube' : 'Buscar en YouTube'}</button>}<button onClick={() => { onLike(track.id); setOpenMenuId(null) }}>{liked.includes(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'}</button><button className="danger-action" onClick={() => { onDelete(track); setOpenMenuId(null) }}>Eliminar de biblioteca</button></div>}</div></span></div>
+    return <div className={`track-row ${active ? 'is-active' : ''} ${selectedTrackIds.includes(track.id) ? 'is-selected' : ''}`} key={track.id}><span className="track-index">{selectionMode ? <button className={`track-select-toggle ${selectedTrackIds.includes(track.id) ? 'selected' : ''}`} onClick={() => onSelect?.(track.id)} aria-label={selectedTrackIds.includes(track.id) ? `Quitar ${track.title} de la selección` : `Seleccionar ${track.title}`}><Check size={14}/></button> : active && playing ? <AudioLines size={15}/> : String(index + 1).padStart(2,'0')}</span><button className="track-main" onClick={() => selectionMode ? onSelect?.(track.id) : onPlay(track)}><span className={`track-cover ${coverColors[index % coverColors.length]}`}>{!track.artworkUrl || failedArtworkIds.includes(track.id) ? (active && playing ? <AudioLines size={18}/> : <Music2 size={17}/>) : <><Music2 size={17}/><img src={track.artworkUrl} alt={`Portada de ${track.title}`} loading="lazy" onError={() => onArtworkError?.(track)}/></>}</span><span className="track-text"><strong>{track.title}</strong><small>{track.artist}</small></span></button><span className="track-album">{track.album}</span><span className="track-date">{new Date(track.addedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</span><span className="track-actions"><button className={`like-button ${liked.includes(track.id) ? 'liked' : ''}`} onClick={() => onLike(track.id)} aria-label="Me gusta"><Heart size={16} fill={liked.includes(track.id) ? 'currentColor' : 'none'}/></button><div className="track-menu-wrap"><button className="delete-track" onClick={() => setOpenMenuId(openMenuId === track.id ? null : track.id)} aria-label="Más opciones" aria-expanded={openMenuId === track.id}><MoreHorizontal size={18}/></button>{openMenuId === track.id && <div className="track-menu"><button onClick={() => { onPlay(track); setOpenMenuId(null) }}>Reproducir</button>{(track.catalogOnly || track.youtubeVideoId) && onYoutubeSearch && <button onClick={() => { onYoutubeSearch(track); setOpenMenuId(null) }}>{track.youtubeVideoId ? 'Ver vídeo de YouTube' : 'Buscar en YouTube'}</button>}<button onClick={() => { onLike(track.id); setOpenMenuId(null) }}>{liked.includes(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'}</button><button className="danger-action" onClick={() => { onDelete(track); setOpenMenuId(null) }}>Eliminar de biblioteca</button></div>}</div></span></div>
   })}</div>
 }
