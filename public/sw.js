@@ -1,7 +1,7 @@
-// SONORA 0.8.17 player layout release
+// SONORA 0.8.18 player layout release
 const BASE = '/'
-const CACHE = 'sonora-shell-v0.8.17-root'
-const SHELL = [BASE, BASE + 'index.html', BASE + 'manifest.webmanifest', BASE + 'sonora-s.svg?v=0.8.17', BASE + 'apple-touch-icon.png?v=0.8.17', BASE + 'pwa-192.png?v=0.8.17', BASE + 'pwa-512.png?v=0.8.17']
+const CACHE = 'sonora-shell-v0.8.18-root'
+const SHELL = [BASE, BASE + 'index.html', BASE + 'manifest.webmanifest', BASE + 'sonora-s.svg?v=0.8.18', BASE + 'apple-touch-icon.png?v=0.8.18', BASE + 'pwa-192.png?v=0.8.18', BASE + 'pwa-512.png?v=0.8.18']
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)))
   self.skipWaiting()
