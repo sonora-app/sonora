@@ -145,6 +145,8 @@ export default function App() {
   const [liked, setLiked] = useState<string[]>([])
   const [notice, setNotice] = useState('')
   const [importing, setImporting] = useState(false)
+  const [fileDragActive, setFileDragActive] = useState(false)
+  const fileDragDepthRef = useRef(0)
   const [shuffle, setShuffle] = useState(false)
   const [repeatMode, setRepeatMode] = useState<'off' | 'all' | 'one'>('off')
   const [playerOpen, setPlayerOpen] = useState(false)
@@ -855,10 +857,35 @@ export default function App() {
   const title = navigation.find(item => item.id === section)?.label ?? 'Ajustes'
 
   return (
-    <div className="app-shell">
+    <div className="app-shell"
+      onDragEnter={event => {
+        if (!Array.from(event.dataTransfer.types).includes('Files')) return
+        event.preventDefault()
+        fileDragDepthRef.current += 1
+        setFileDragActive(true)
+      }}
+      onDragOver={event => {
+        if (!Array.from(event.dataTransfer.types).includes('Files')) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+      }}
+      onDragLeave={event => {
+        if (!Array.from(event.dataTransfer.types).includes('Files')) return
+        event.preventDefault()
+        fileDragDepthRef.current = Math.max(0, fileDragDepthRef.current - 1)
+        if (fileDragDepthRef.current === 0) setFileDragActive(false)
+      }}
+      onDrop={event => {
+        if (!Array.from(event.dataTransfer.types).includes('Files')) return
+        event.preventDefault()
+        event.stopPropagation()
+        fileDragDepthRef.current = 0
+        setFileDragActive(false)
+        void importFiles(event.dataTransfer.files)
+      }}>
       <aside className="sidebar">
         <button className="brand" onClick={() => setSection('home')} aria-label="SONORA, inicio">
-          <span className="brand-mark"><img src="/sonora-s.svg?v=0.8.13" alt="" /></span>
+          <span className="brand-mark"><img src="/sonora-s.svg?v=0.8.14" alt="" /></span>
           <span>SONORA<span className="brand-dot">.</span></span>
         </button>
         <div className="side-label">MENÚ</div>
@@ -979,7 +1006,7 @@ export default function App() {
               </>}
             </div>}
           </section>}
-          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.8.13 · biblioteca, búsqueda musical, podcasts y YouTube.</p></div><span className="version-pill">0.8.13</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>YouTube para vídeos musicales e iTunes para búsqueda y podcasts.</p></div><span className="setting-status">Conectados</span></div></div></section>}
+          {section === 'settings' && <section className="section-block page-section"><div className="page-title-row"><div><span className="eyebrow">TU EXPERIENCIA</span><h1>Ajustes</h1><p>Controla cómo funciona SONORA en este dispositivo.</p></div></div><div className="settings-panel"><div className="setting-row"><div><strong>Almacenamiento local</strong><p>Tu biblioteca se guarda en este navegador mediante IndexedDB.</p></div><span className="setting-status"><Check size={14}/> Activo</span></div><div className="setting-row"><div><strong>Versión de SONORA</strong><p>Versión 0.8.14 · biblioteca, búsqueda musical, podcasts y YouTube.</p></div><span className="version-pill">0.8.14</span></div><div className="setting-row"><div><strong>Conexiones externas</strong><p>YouTube para vídeos musicales e iTunes para búsqueda y podcasts.</p></div><span className="setting-status">Conectados</span></div></div></section>}
         </div>
       </main>
 
@@ -1010,6 +1037,9 @@ export default function App() {
       <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" multiple hidden onChange={event => importFiles(event.target.files)}/>
       <input ref={spotifyFileRef} type="file" accept=".csv,text/csv" hidden onChange={event => importSpotifyCsv(event.target.files?.[0] ?? null)}/>
       {spotifyMatchQueue.length > 0 && spotifyMatchIndex < spotifyMatchQueue.length && !spotifyManualMode && <div className="spotify-match-overlay"><section className="spotify-match-card"><div className="spotify-match-kicker">VINCULACIÓN DE YOUTUBE · {spotifyMatchIndex + 1} DE {spotifyMatchQueue.length}</div><h2>{spotifyMatchQueue[spotifyMatchIndex].title}</h2><p>{spotifyMatchQueue[spotifyMatchIndex].artist}</p>{spotifyMatchLoading ? <div className="spotify-match-status"><span className="import-spinner"/>Buscando una coincidencia reproducible…</div> : spotifyMatchCandidate ? <><div className="spotify-match-result">{(spotifyMatchCandidate.snippet.thumbnails?.medium?.url || spotifyMatchCandidate.snippet.thumbnails?.default?.url) && <img src={spotifyMatchCandidate.snippet.thumbnails?.medium?.url || spotifyMatchCandidate.snippet.thumbnails?.default?.url} alt=""/>}<div><strong>{spotifyMatchCandidate.snippet.title}</strong><small>{spotifyMatchCandidate.snippet.channelTitle}</small></div></div><p className="spotify-match-question">¿Es la canción correcta?</p><div className="spotify-match-actions"><button className="secondary-button" onClick={searchSpotifyMatchManually}>No, buscar otra</button><button className="primary-button" onClick={() => void confirmSpotifyMatch()}>Sí, vincular</button></div></> : <><p className="spotify-match-message">{spotifyMatchMessage || 'Preparando la siguiente canción…'}</p><div className="spotify-match-actions"><button className="secondary-button" onClick={searchSpotifyMatchManually}>Buscar manualmente</button><button className="primary-button" onClick={advanceSpotifyMatch}>Saltar canción</button></div>{spotifyMatchMessage.includes('límite diario') || spotifyMatchMessage.includes('agotado su cuota') ? <button className="spotify-match-later" onClick={() => { setSpotifyMatchQueue([]); setSpotifyMatchIndex(0); setSpotifyMatchMessage('') }}>Dejar para mañana</button> : <button className="spotify-match-later" onClick={() => { setSpotifyMatchMessage(''); setSpotifyMatchCandidate(null) }}>Reintentar</button>}</>}</section></div>}
+      {fileDragActive && <div className="file-drop-overlay" aria-live="polite">
+        <div className="file-drop-card"><div className="file-drop-icon"><Upload size={30}/></div><strong>Suelta tu música aquí</strong><span>MP3 · WAV · FLAC · M4A · AAC · OGG · OPUS</span></div>
+      </div>}
       {notice && <div className="toast"><Check size={16}/>{notice}<button onClick={() => setNotice('')} aria-label="Cerrar"><X size={15}/></button></div>}
       {importing && <div className="import-overlay"><div className="import-spinner"/><span>Preparando tu música…</span></div>}
     </div>
